@@ -2,6 +2,10 @@ import Foundation
 import SwiftUI
 import UIKit
 
+enum AppTab: String, Hashable {
+    case camera, transfers, settings
+}
+
 @MainActor
 final class CameraViewModel: ObservableObject {
     enum Phase: Equatable {
@@ -9,6 +13,7 @@ final class CameraViewModel: ObservableObject {
     }
 
     enum ItemState: Equatable {
+        case queued
         case downloading
         case saved
         case failed(String)
@@ -16,7 +21,8 @@ final class CameraViewModel: ObservableObject {
 
     private enum Keys {
         static let address = "sonyconv.cameraAddress"
-        static let autoSelectNew = "sonyconv.autoSelectNew"
+        static let design = "sonyconv.design"
+        static let showLock = "sonyconv.showLockOnLaunch"
         static let ssid = "sonyconv.cameraSSID"
     }
 
@@ -43,9 +49,25 @@ final class CameraViewModel: ObservableObject {
         didSet { UserDefaults.standard.set(address, forKey: Keys.address) }
     }
 
-    @Published var autoSelectNew: Bool {
-        didSet { UserDefaults.standard.set(autoSelectNew, forKey: Keys.autoSelectNew) }
+    /// Separador visível (Câmara / Transferências / Definições).
+    @Published var tab: AppTab = .camera
+
+    /// Design escolhido em Definições.
+    @Published var design: AppDesign {
+        didSet { UserDefaults.standard.set(design.rawValue, forKey: Keys.design) }
     }
+
+    /// Mostrar o ecrã AlbumBG (deslizar para cima) ao abrir a app.
+    @Published var showLockOnLaunch: Bool {
+        didSet { UserDefaults.standard.set(showLockOnLaunch, forKey: Keys.showLock) }
+    }
+
+    /// Ficheiros enviados para transferência nesta sessão (por ordem), para o separador Transferências.
+    @Published private(set) var transferItems: [CameraMedia] = []
+    @Published private(set) var currentTransferName: String?
+
+    /// Modo demonstração: fotos de exemplo, sem câmara (para ver os designs).
+    @Published private(set) var isDemo = false
 
     /// Nome da rede Wi-Fi da câmara (ex.: DIRECT-AbCd:ILCE-6000).
     @Published var wifiSSID: String {
@@ -65,7 +87,8 @@ final class CameraViewModel: ObservableObject {
     init() {
         let defaults = UserDefaults.standard
         address = defaults.string(forKey: Keys.address) ?? CameraClient.defaultDescriptionURL
-        autoSelectNew = defaults.object(forKey: Keys.autoSelectNew) as? Bool ?? true
+        design = defaults.string(forKey: Keys.design).flatMap(AppDesign.init(rawValue:)) ?? .estudio
+        showLockOnLaunch = defaults.object(forKey: Keys.showLock) as? Bool ?? true
         wifiSSID = defaults.string(forKey: Keys.ssid) ?? ""
         wifiPassword = KeychainStore.password()
         importedCount = history.count
@@ -125,7 +148,8 @@ final class CameraViewModel: ObservableObject {
             cameraName = endpoint.friendlyName
             media = items
             states = [:]
-            selection = autoSelectNew ? Set(items.filter { !history.contains($0) }.map(\.id)) : []
+            selection = []
+            isDemo = false
             phase = .ready
             if items.isEmpty {
                 errorMessage = "A câmara não tem fotos disponíveis. No menu da câmara escolhe \"Enviar p/ Smartphone\" → \"Selec. no Smartphone\"."
@@ -236,6 +260,7 @@ final class CameraViewModel: ObservableObject {
 
     func disconnect() {
         guard phase != .importing else { return }
+        isDemo = false
         client = nil
         media = []
         selection = []
@@ -273,11 +298,44 @@ final class CameraViewModel: ObservableObject {
     // MARK: - Importação
 
     func startImport() {
-        guard phase == .ready, let client else { return }
+        guard phase == .ready else { return }
         let items = media.filter { selection.contains($0.id) }
         guard !items.isEmpty else { return }
-        importTask = Task { [weak self] in
-            await self?.runImport(items, client: client)
+        enqueue(items)
+        tab = .transfers
+        if isDemo {
+            importTask = Task { [weak self] in await self?.runDemoImport(items) }
+        } else if let client {
+            importTask = Task { [weak self] in await self?.runImport(items, client: client) }
+        }
+    }
+
+    /// Volta a tentar os ficheiros que falharam.
+    func retryFailed() {
+        let failedIDs = transferItems.filter { if case .failed? = states[$0.id] { return true } else { return false } }.map(\.id)
+        guard !failedIDs.isEmpty else { return }
+        selection = Set(failedIDs)
+        startImport()
+    }
+
+    var failedCount: Int {
+        transferItems.filter { if case .failed? = states[$0.id] { return true } else { return false } }.count
+    }
+
+    func clearFinishedTransfers() {
+        guard phase != .importing else { return }
+        transferItems.removeAll { item in
+            switch states[item.id] {
+            case .saved?, .failed?, nil: return true
+            default: return false
+            }
+        }
+    }
+
+    private func enqueue(_ items: [CameraMedia]) {
+        for item in items {
+            if !transferItems.contains(where: { $0.id == item.id }) { transferItems.append(item) }
+            states[item.id] = .queued
         }
     }
 
@@ -287,6 +345,7 @@ final class CameraViewModel: ObservableObject {
 
     private func runImport(_ items: [CameraMedia], client: CameraClient) async {
         guard await PhotoLibrarySaver.requestAccess() else {
+            for item in items where states[item.id] == .queued { states[item.id] = nil }
             errorMessage = "Sem acesso à galeria. Ativa em Definições → Privacidade → Fotografias → SonyConv."
             return
         }
@@ -305,6 +364,7 @@ final class CameraViewModel: ObservableObject {
         for item in items {
             if Task.isCancelled { cancelled = true; break }
             states[item.id] = .downloading
+            currentTransferName = item.filename
             do {
                 let file = try await downloadWithRetry(item, client: client, to: staging)
                 defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
@@ -325,15 +385,83 @@ final class CameraViewModel: ObservableObject {
         }
 
         try? FileManager.default.removeItem(at: staging)
+        for item in items where states[item.id] == .queued { states[item.id] = nil }
+        currentTransferName = nil
         UIApplication.shared.isIdleTimerDisabled = false
         importedCount = history.count
         importTask = nil
         phase = .ready
 
         var summary = "\(saved) \(saved == 1 ? "ficheiro guardado" : "ficheiros guardados") na Galeria"
-        if failed > 0 { summary += " · \(failed) com erro (continuam selecionados: carrega em Importar para tentar de novo)" }
+        if failed > 0 { summary += " · \(failed) com erro" }
         if cancelled { summary += " · cancelado" }
         lastSummary = summary
+    }
+
+    // MARK: - Modo demonstração
+
+    /// Mostra fotos de exemplo, para experimentar os designs sem a câmara.
+    func startDemo() {
+        guard phase != .importing else { return }
+        media = DemoData.makeMedia()
+        cameraName = "ILCE-6000 · demonstração"
+        selection = []
+        states = [:]
+        transferItems = []
+        lastSummary = nil
+        isDemo = true
+        client = nil
+        phase = .ready
+        tab = .camera
+    }
+
+    /// Estado de exemplo para capturas de ecrã (argumentos -demoSelect N e -demoTransfers YES).
+    func applyDemoScenario(select: Int, transfers: Bool) {
+        startDemo()
+        selection = Set(media.prefix(select).map(\.id))
+        guard transfers else { return }
+        let items = Array(media.prefix(7))
+        transferItems = items
+        for (i, item) in items.enumerated() {
+            switch i {
+            case 0, 1, 2: states[item.id] = .saved
+            case 3: states[item.id] = .downloading
+            case 4: states[item.id] = .failed("A ligação à câmara foi interrompida.")
+            default: states[item.id] = .queued
+            }
+        }
+        currentTransferName = items[3].filename
+        progressDone = 4
+        progressTotal = items.count
+        phase = .importing
+    }
+
+    private func runDemoImport(_ items: [CameraMedia]) async {
+        phase = .importing
+        progressDone = 0
+        progressTotal = items.count
+        lastSummary = nil
+        var cancelled = false
+        for item in items {
+            if Task.isCancelled { cancelled = true; break }
+            states[item.id] = .downloading
+            currentTransferName = item.filename
+            do {
+                try await Task.sleep(nanoseconds: 700_000_000)
+            } catch {
+                states[item.id] = nil
+                cancelled = true
+                break
+            }
+            states[item.id] = .saved
+            selection.remove(item.id)
+            progressDone += 1
+        }
+        for item in items where states[item.id] == .queued { states[item.id] = nil }
+        currentTransferName = nil
+        importTask = nil
+        phase = .ready
+        lastSummary = "Demonstração: \(progressDone) ficheiros \"guardados\" (nada foi gravado na Galeria)" + (cancelled ? " · cancelado" : "")
     }
 
     private func downloadWithRetry(_ item: CameraMedia, client: CameraClient, to dir: URL) async throws -> URL {
