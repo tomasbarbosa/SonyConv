@@ -28,10 +28,10 @@
 // De 5 em 5 segundos os caracteres baralham-se e formam a outra capa.
 // A app (Swift) pode definir window.SC = { bottom: <px> } antes de a página carregar.
 const COVERS = [
-  { src: '@@SALA@@', lift: [.05, .012, .008], tint: [.06, .015, 0], hi: [1, .86, .7], gain: 2.3, gamma: 1.05, focus: [.5, .46], fit: 1 },
-  { src: '@@BOCA@@', lift: [.006, .012, .035], tint: [0, .012, .045], hi: [.84, .97, 1], gain: 3.1, gamma: .85, focus: [.5, .47], fit: .62 },
+  { src: '@@SALA@@', lift: [.05, .012, .008], tint: [.06, .015, 0], hi: [1, .86, .7], gain: 2.3, gamma: 1.05, focus: [.5, .46], fit: 1, levels: [0, 1, 1] },
+  { src: '@@BOCA@@', lift: [.006, .012, .035], tint: [0, .012, .045], hi: [.84, .97, 1], gain: 2.4, gamma: 1, focus: [.5, .6], fit: .7, levels: [.06, .72, .62] },
 ];
-const CELL = 9;            // px por caractere
+const CELL = 8;            // px por caractere
 const RAMP = ' .:-+=*#%@'; // escuro → claro
 const HOLD = 5;            // segundos entre mudanças de capa
 const MORPH = 1.8;         // duração do baralhar
@@ -69,6 +69,7 @@ in vec2 uv; out vec4 o;
 uniform sampler2D texA, texB, atlas;
 uniform vec2 grid, imgA, imgB, focusA, focusB;
 uniform float fitA, fitB;
+uniform vec3 lvA, lvB;   // níveis: preto, branco, gama (dá contraste a capas escuras)
 uniform float nG, t, aspect, morph;
 uniform vec3 liftA, tintA, hiA, liftB, tintB, hiB;
 uniform vec2 toneA, toneB;
@@ -86,13 +87,15 @@ vec2 view(vec2 s, vec2 img, vec2 focus, float ph, float fit){
                 cos(q.x * 6. - t * .8 + ph) + cos(q.x * 11. + t * .5)) * .0055;
   return focus + q + drift + w;
 }
-vec4 shade(sampler2D s, vec2 img, vec2 focus, float ph, float fit, vec3 lift, vec3 tint, vec3 hi, vec2 tone, vec2 cell, out vec3 base, out vec3 raw){
+vec4 shade(sampler2D s, vec2 img, vec2 focus, float ph, float fit, vec3 lv, vec3 lift, vec3 tint, vec3 hi, vec2 tone, vec2 cell, out vec3 base, out vec3 raw){
   vec2 p = view((cell + .5) / grid, img, focus, ph, fit);
   vec2 e = min(p, 1. - p);
-  float edge = smoothstep(-.02, .1, min(e.x, e.y));               // margens a desvanecer para escuro
-  vec3 c = texture(s, clamp(p, 0., 1.)).rgb * mix(.25, 1., edge);
+  float edge = smoothstep(0., .08, min(e.x, e.y));                // margens a desvanecer para escuro
+  vec3 c = texture(s, clamp(p, 0., 1.)).rgb;
   c = pow(c, vec3(tone.y));
-  float L = dot(c, vec3(.299,.587,.114));
+  float L0 = dot(c, vec3(.299,.587,.114));
+  float L = pow(clamp((L0 - lv.x) / (lv.y - lv.x), 0., 1.), lv.z) * edge;
+  c *= L / max(L0, .02);
   float jitter = (hash(cell + floor(t * 8.)) - .5) * .03;
   float g = clamp(floor((pow(L, .8) * 1.15 + .08 + jitter) * nG), 1., nG - 1.);
   vec3 col = c * tone.x + tint;
@@ -104,10 +107,10 @@ void main(){
   vec2 gp = uv * grid;
   vec2 cell = floor(gp), f = fract(gp);
   vec3 baseA, rawA, baseB, rawB;
-  vec4 A = shade(texA, imgA, focusA, 0., fitA, liftA, tintA, hiA, toneA, cell, baseA, rawA);
+  vec4 A = shade(texA, imgA, focusA, 0., fitA, lvA, liftA, tintA, hiA, toneA, cell, baseA, rawA);
   vec4 r4 = A; vec3 base = baseA, raw = rawA;
   if (morph > 0.) {
-    vec4 B = shade(texB, imgB, focusB, 2.1, fitB, liftB, tintB, hiB, toneB, cell, baseB, rawB);
+    vec4 B = shade(texB, imgB, focusB, 2.1, fitB, lvB, liftB, tintB, hiB, toneB, cell, baseB, rawB);
     vec2 q = uv - .5; q.x *= aspect;
     float th = hash(cell * 1.37 + 4.1) * .55 + length(q) * .45;
     float k = clamp((morph - th) / .22, 0., 1.);
@@ -137,7 +140,7 @@ void main(){
   const aLoc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(aLoc);
   gl.vertexAttribPointer(aLoc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  for (const n of ['texA','texB','atlas','grid','imgA','imgB','focusA','focusB','fitA','fitB','nG','t','aspect','morph',
+  for (const n of ['texA','texB','atlas','grid','imgA','imgB','focusA','focusB','fitA','fitB','lvA','lvB','nG','t','aspect','morph',
                    'liftA','tintA','hiA','liftB','tintB','hiB','toneA','toneB']) U[n] = gl.getUniformLocation(prog, n);
 
   function texture(unit, source, mip) {
@@ -164,6 +167,7 @@ void main(){
     gl.uniform2f(U['img' + s], im.naturalWidth, im.naturalHeight);
     gl.uniform2f(U['focus' + s], C.focus[0], C.focus[1]);
     gl.uniform1f(U['fit' + s], C.fit);
+    gl.uniform3fv(U['lv' + s], C.levels);
     gl.uniform3fv(U['lift' + s], C.lift); gl.uniform3fv(U['tint' + s], C.tint); gl.uniform3fv(U['hi' + s], C.hi);
     gl.uniform2f(U['tone' + s], C.gain, C.gamma);
   }
