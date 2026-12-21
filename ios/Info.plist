@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>O SonyConv precisa de aceder à rede local para comunicar com a câmara Sony através do Wi-Fi dela.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>O SonyConv guarda na tua Galeria as fotos e vídeos originais transferidos da câmara.</string>
+</dict>
+</plist>

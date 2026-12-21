@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  core-linux:
+    name: Núcleo (Swift) + website (Python)
+    runs-on: ubuntu-latest
+    container: swift:6.0-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Python e Pillow
+        run: apt-get update -qq && apt-get install -y -qq python3 python3-pil
+      - name: Simulador da câmara
+        run: |
+          python3 tools/mock_camera.py --port 64321 --photos 3 --dir /tmp/originals > /tmp/mock.log 2>&1 &
+          for i in $(seq 1 30); do grep -q "Simulador pronto" /tmp/mock.log && break; sleep 1; done
+          cat /tmp/mock.log
+      - name: Testes do núcleo
+        run: SONYCONV_MOCK_URL=http://127.0.0.1:64321/DmsRmtDesc.xml swift test
+      - name: CLI transfere originais idênticos (sha256)
+        run: |
+          swift run sonyconv-cli http://127.0.0.1:64321/DmsRmtDesc.xml /tmp/cli-out
+          (cd /tmp/originals && sha256sum * | sort) > /tmp/a.txt
+          (cd /tmp/cli-out && sha256sum * | sort) > /tmp/b.txt
+          diff /tmp/a.txt /tmp/b.txt
+      - name: Website local transfere originais idênticos (sha256)
+        run: |
+          python3 web/sonyconv_web.py --camera http://127.0.0.1:64321/DmsRmtDesc.xml --out /tmp/web-out --port 8099 --no-browser &
+          sleep 2
+          python3 - <<'PY'
+          import json, time, urllib.request
+          def call(path, body=None):
+              req = urllib.request.Request("http://127.0.0.1:8099" + path, data=json.dumps(body).encode() if body is not None else None,
+                                           headers={"Content-Type": "application/json"})
+              return json.load(urllib.request.urlopen(req))
+          media = call("/api/scan", {})["media"]
+          call("/api/download", {"ids": [m["id"] for m in media]})
+          while (s := call("/api/status"))["running"]:
+              time.sleep(0.5)
+          print(s)
+          assert not s["errors"] and len(s["saved"]) == len(media)
+          PY
+          (cd /tmp/web-out && sha256sum * | sort) > /tmp/c.txt
+          diff /tmp/a.txt /tmp/c.txt
+
+  ios:
+    name: App iOS (Xcode)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versão do Xcode
+        run: xcodebuild -version
+      - name: Compilar para o simulador
+        run: |
+          xcodebuild -project ios/SonyConv.xcodeproj -target SonyConv \
+            -sdk iphonesimulator -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 40
+          exit ${PIPESTATUS[0]}
+      - name: Compilar para iPhone (sem assinatura)
+        run: |
+          xcodebuild -project ios/SonyConv.xcodeproj -target SonyConv \
+            -sdk iphoneos -configuration Release \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 40
+          exit ${PIPESTATUS[0]}
