@@ -23,8 +23,8 @@ struct CoverBackground: UIViewRepresentable {
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
-        web.backgroundColor = UIColor(red: 0.043, green: 0.012, blue: 0.008, alpha: 1)
-        web.scrollView.backgroundColor = web.backgroundColor
+        web.backgroundColor = .clear
+        web.scrollView.backgroundColor = .clear
         web.scrollView.isScrollEnabled = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.scrollView.bounces = false

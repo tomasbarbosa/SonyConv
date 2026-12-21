@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>capas</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0302; -webkit-user-select: none; user-select: none; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .9s ease; }
+  body[data-ready] canvas { opacity: 1; }
   /* Letras grandes (proposta C): invertem as cores da capa por baixo. */
   #type { position: fixed; left: 18px; right: 10px; bottom: calc(var(--bottom, 170px)); color: #fff;
           mix-blend-mode: difference; pointer-events: none;

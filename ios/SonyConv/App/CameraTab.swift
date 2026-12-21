@@ -35,6 +35,8 @@ struct ConnectScreen: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .bottom) {
+                // enquanto o desenho das capas arranca, aparece a capa desfocada
+                CoverBackdrop()
                 CoverBackground(textBottom: geo.safeAreaInsets.bottom + 16 + buttonHeight + 74) { cover in
                     if model.cover != cover { model.cover = cover }
                 }
@@ -143,8 +145,7 @@ struct PhotosScreen: View {
     }
 
     private var subtitle: String {
-        let name = model.cameraName.map { "\($0) · " } ?? ""
-        return "\(name)\(model.selection.count) de \(model.media.count) selecionadas"
+        "\(model.selection.count) de \(model.media.count) selecionadas"
     }
 }
 

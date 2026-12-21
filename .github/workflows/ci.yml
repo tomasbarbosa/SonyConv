@@ -124,8 +124,8 @@ jobs:
             sips -Z 1100 -s format jpeg -s formatOptions 62 "shots/$name.png" --out "shots/$name.jpg" > /dev/null
             echo "SHOT-BEGIN $name"; base64 -b 120 -i "shots/$name.jpg"; echo "SHOT-END $name"
           }
-          shot "1-ligar-sala" 3 -tab camera
-          shot "1-ligar-boca" 7 -tab camera
+          shot "1-ligar-sala" 6 -tab camera
+          shot "1-ligar-boca" 11 -tab camera
           shot "2-fotos" 4 -demo YES -demoSelect 3 -tab camera
           shot "3-preview" 5 -demo YES -demoSelect 3 -tab camera -preview 1 -cover 1
           shot "4-transferencias" 4 -demo YES -demoTransfers YES -tab transfers
