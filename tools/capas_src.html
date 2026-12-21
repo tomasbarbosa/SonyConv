@@ -28,15 +28,15 @@
 // De 5 em 5 segundos os caracteres baralham-se e formam a outra capa.
 // A app (Swift) pode definir window.SC = { bottom: <px> } antes de a página carregar.
 // A ordem tem de ser a mesma do enum Cover (Style.swift).
-// focus = ponto da capa no centro do ecrã; fit < 1 afasta a câmara (capas quadradas num ecrã alto:
-// o que fica fora da capa é preenchido com a própria capa muito desfocada, sem riscas);
+// focus = ponto da capa no centro do ecrã; fit = 1: a capa enche o ecrã todo, de cima a baixo
+// (fit < 1 afastaria a câmara; o que ficasse fora seria a própria capa muito desfocada);
 // levels = preto, branco e gama (dá contraste a capas escuras).
 const COVERS = [
   { src: '@@demo_sala@@', lift: [.05, .012, .008], tint: [.06, .015, 0], hi: [1, .86, .7], gain: 2.3, gamma: 1.05, focus: [.5, .46], fit: 1, levels: [0, 1, 1], shine: .45 },
-  { src: '@@demo_boca@@', lift: [.006, .012, .035], tint: [0, .012, .045], hi: [.84, .97, 1], gain: 2.4, gamma: 1, focus: [.5, .56], fit: .72, levels: [.06, .72, .62], shine: .45 },
-  { src: '@@cover_flowerboy@@', lift: [.04, .02, .006], tint: [.04, .02, 0], hi: [1, .93, .72], gain: 2.0, gamma: 1, focus: [.47, .42], fit: .78, levels: [.05, 1, 1.12], shine: .1 },
-  { src: '@@cover_strokes@@', lift: [.008, .02, .035], tint: [0, .012, .03], hi: [1, .97, .8], gain: 1.9, gamma: 1, focus: [.45, .4], fit: .74, levels: [.05, 1, 1.08], shine: .08 },
-  { src: '@@cover_alfredo2@@', lift: [.03, .008, .035], tint: [.03, 0, .035], hi: [1, .9, .82], gain: 2.1, gamma: 1, focus: [.48, .5], fit: .7, levels: [.08, .92, 1], shine: .12 },
+  { src: '@@demo_boca@@', lift: [.006, .012, .035], tint: [0, .012, .045], hi: [.84, .97, 1], gain: 2.4, gamma: 1, focus: [.5, .5], fit: 1, levels: [.06, .72, .62], shine: .45 },
+  { src: '@@cover_flowerboy@@', lift: [.04, .02, .006], tint: [.04, .02, 0], hi: [1, .93, .72], gain: 2.0, gamma: 1, focus: [.47, .5], fit: 1, levels: [.05, 1, 1.12], shine: .1 },
+  { src: '@@cover_strokes@@', lift: [.008, .02, .035], tint: [0, .012, .03], hi: [1, .97, .8], gain: 1.9, gamma: 1, focus: [.47, .5], fit: 1, levels: [.05, 1, 1.08], shine: .08 },
+  { src: '@@cover_alfredo2@@', lift: [.03, .008, .035], tint: [.03, 0, .035], hi: [1, .9, .82], gain: 2.1, gamma: 1, focus: [.5, .5], fit: 1, levels: [.08, .92, 1], shine: .12 },
 ];
 const CELL = 8;            // px por caractere
 const RAMP = ' .:-+=*#%@'; // escuro → claro
