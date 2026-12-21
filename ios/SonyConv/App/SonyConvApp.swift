@@ -9,20 +9,31 @@ struct SonyConvApp: App {
     }
 }
 
-/// As três páginas: Câmara, Transferências e Definições.
+/// As três páginas (Câmara, Transferências e Definições) com a barra de separadores em vidro.
 struct RootView: View {
     @StateObject private var model = CameraViewModel()
 
     var body: some View {
-        let theme = model.design.theme
-        MainTabs(model: model)
-        .environment(\.theme, theme)
-        .preferredColorScheme(theme.colorScheme)
-        .tint(theme.accent)
+        ZStack {
+            if !(model.tab == .camera && model.media.isEmpty) {
+                CoverBackdrop()
+            }
+            page
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            GlassTabBar(model: model)
+        }
+        .environment(\.cover, model.cover)
+        .preferredColorScheme(.dark)
+        .tint(model.cover.accent)
+        .animation(.easeInOut(duration: 0.6), value: model.cover)
         .alert("Atenção", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } }
         )) {
+            if model.errorOffersWiFiSettings {
+                Button("Abrir Wi-Fi") { model.openWiFiSettings() }
+            }
             Button("OK", role: .cancel) {}
         } message: {
             Text(model.errorMessage ?? "")
@@ -30,16 +41,29 @@ struct RootView: View {
         .onAppear { applyLaunchArguments() }
     }
 
-    /// Argumentos usados pelo CI para tirar capturas de ecrã de cada design
-    /// (ex.: -design pelicula -tab transfers -demo YES -demoSelect 3 -demoTransfers YES).
+    @ViewBuilder
+    private var page: some View {
+        switch model.tab {
+        case .camera: CameraTab(model: model)
+        case .transfers: TransfersTab(model: model)
+        case .settings: SettingsTab(model: model)
+        }
+    }
+
+    /// Argumentos usados pelo CI para as capturas de ecrã
+    /// (ex.: -tab transfers -demo YES -demoSelect 3 -demoTransfers YES -preview 1 -cover 1).
     private func applyLaunchArguments() {
         let defaults = UserDefaults.standard
-        if let raw = defaults.string(forKey: "design"), let design = AppDesign(rawValue: raw) {
-            model.design = design
+        if let raw = defaults.object(forKey: "cover") as? Int ?? Int(defaults.string(forKey: "cover") ?? ""),
+           let cover = Cover(rawValue: raw) {
+            model.cover = cover
         }
         if defaults.bool(forKey: "demo") {
             model.applyDemoScenario(select: defaults.integer(forKey: "demoSelect"),
                                     transfers: defaults.bool(forKey: "demoTransfers"))
+            if let raw = defaults.string(forKey: "preview"), let index = Int(raw), model.media.indices.contains(index) {
+                model.previewID = model.media[index].id
+            }
         }
         if let raw = defaults.string(forKey: "tab"), let tab = AppTab(rawValue: raw) {
             model.tab = tab
@@ -47,40 +71,60 @@ struct RootView: View {
     }
 }
 
-struct MainTabs: View {
+/// Barra de separadores flutuante, em vidro.
+struct GlassTabBar: View {
     @ObservedObject var model: CameraViewModel
-    @Environment(\.theme) private var theme
+    @Environment(\.cover) private var cover
 
-    var body: some View {
-        TabView(selection: $model.tab) {
-            CameraTab(model: model)
-                .tabItem { Label("Câmara", systemImage: "camera") }
-                .tag(AppTab.camera)
-            TransfersTab(model: model)
-                .tabItem { Label("Transferências", systemImage: "arrow.down.circle") }
-                .badge(model.phase == .importing ? max(0, model.progressTotal - model.progressDone) : 0)
-                .tag(AppTab.transfers)
-            SettingsTab(model: model)
-                .tabItem { Label("Definições", systemImage: "gearshape") }
-                .tag(AppTab.settings)
-        }
-        .toolbarBackground(theme.design == .estudio ? Color(.systemBackground) : theme.surface, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
+    private var pending: Int {
+        model.phase == .importing ? max(0, model.progressTotal - model.progressDone) : 0
     }
-}
-
-/// Fundo comum de cada página.
-struct ScreenBackground: View {
-    @Environment(\.theme) private var theme
 
     var body: some View {
-        ZStack {
-            theme.background
-            if theme.design == .pelicula {
-                // luz vermelha de laboratório, muito suave, vinda de cima
-                RadialGradient(colors: [theme.accent.opacity(0.16), .clear], center: .top, startRadius: 0, endRadius: 420)
-            }
+        HStack(spacing: 0) {
+            item(.camera, title: "Câmara", icon: "camera")
+            item(.transfers, title: "Transferências", icon: "arrow.down.circle", badge: pending)
+            item(.settings, title: "Definições", icon: "gearshape")
         }
-        .ignoresSafeArea()
+        .padding(.horizontal, 6)
+        .frame(height: 64)
+        .glass(Capsule())
+        .shadow(color: .black.opacity(0.25), radius: 20, y: 8)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 4)
+    }
+
+    private func item(_ tab: AppTab, title: String, icon: String, badge: Int = 0) -> some View {
+        let selected = model.tab == tab
+        return Button {
+            withAnimation(.easeInOut(duration: 0.2)) { model.tab = tab }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: selected ? icon + ".fill" : icon)
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(height: 24)
+                    .overlay(alignment: .topTrailing) {
+                        if badge > 0 {
+                            Text("\(badge)")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(cover.onAccent)
+                                .padding(.horizontal, 5)
+                                .frame(minWidth: 18, minHeight: 18)
+                                .background(Capsule().fill(cover.accent))
+                                .offset(x: 12, y: -6)
+                        }
+                    }
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(selected ? cover.accent : Palette.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(badge > 0 ? "\(title), \(badge) por transferir" : title)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
 }

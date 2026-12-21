@@ -39,25 +39,24 @@ O SonyConv:
 5. Na primeira vez, no iPhone: **Definições → Geral → VPN e gestão de dispositivos**, toca no teu Apple ID e escolhe **Confiar**. Em iOS 16 ou mais recente, também tens de ativar **Definições → Privacidade e segurança → Modo de programador**.
 
 ### A app
-- **Câmara:** liga ao Wi-Fi da câmara e, depois de ligada, mostra as fotos, todas por selecionar. Toca nas que quiseres ou usa **Todas**.
+- **Câmara:** as capas do AlbumBG desenhadas com caracteres, sempre a mexer (de 5 em 5 segundos baralham-se e formam a outra capa), o nome da câmara e o botão **Ligar à câmara**. Depois de ligar aparecem as fotos, todas por selecionar.
+  - **Toca numa foto** para a ver em grande (desliza para as outras e carrega em **Selecionar**).
+  - **Toca no círculo** do canto para a selecionar logo na grelha, ou usa **Todas** / **Nenhuma**.
 - **Transferências:** o progresso e o estado de cada ficheiro (na fila, a transferir, na Galeria, erro). Os ficheiros com erro podem ser repetidos.
-- **Definições:** o design (**Estúdio**, **Película** ou **ASCII**), o Wi-Fi da câmara, o endereço e o histórico.
-- **Ver demonstração sem câmara** (no separador Câmara): fotos de exemplo para experimentar os designs. Não grava nada na Galeria.
+- **Definições:** como ligar, o endereço da câmara, o histórico e uma **demonstração** com fotos de exemplo (não grava nada na Galeria).
+
+O design é um só: vidro fosco por cima das capas, e a cor de destaque acompanha a capa (vermelho na sala, azul no rosto).
+O fundo da página Câmara é gerado a partir de `tools/capas_src.html` com `python3 tools/build_capas.py`.
 
 ### Usar
-1. Na primeira vez, escreve na app o **nome do Wi-Fi** da câmara (ex.: `DIRECT-AbCd:ILCE-6000`) e a **palavra-passe**. Os dois aparecem no ecrã da câmara. A palavra-passe fica guardada no Keychain do iPhone.
-2. Na câmara: **MENU → Sem fios → Enviar p/ Smartphone → Selec. no Smartphone**.
-3. Na app, carrega em **Ligar à câmara**. A app:
-   1. liga o iPhone ao Wi-Fi da câmara (o iOS pergunta "Ligar?" na primeira vez);
-   2. espera que a câmara responda (o iOS pede acesso à **rede local** na primeira vez: carrega em **Permitir**);
-   3. lê as fotos e mostra a grelha.
-4. Toca nas fotos para escolher quantas quiseres, ou usa **Todas** / **Nenhuma**. Depois carrega em **Importar N para a Galeria**.
+1. Na câmara: **MENU → Sem fios → Enviar p/ Smartphone → Selec. no Smartphone**.
+2. No iPhone: **Definições → Wi-Fi** e escolhe a rede `DIRECT-…:ILCE-6000` (a palavra-passe aparece no ecrã da câmara).
+3. Volta à app e carrega em **Ligar à câmara**. Na primeira vez o iOS pede acesso à **rede local**: carrega em **Permitir**.
+4. Escolhe as fotos e carrega em **Importar N para a Galeria**.
 
-**Se o iOS não deixar a app ligar-se sozinha ao Wi-Fi:** isto acontece com apps assinadas com uma conta Apple gratuita, que geralmente não têm a permissão *Hotspot Configuration*. Nesse caso, a app copia a palavra-passe e mostra o botão **Abrir Definições**. Escolhe a rede `DIRECT-…`, cola a palavra-passe e volta à app, que continua sozinha.
+Se a câmara não for encontrada, a app explica porquê (rede errada, permissão de rede local, modo da câmara) e mostra o botão **Abrir Wi-Fi**.
 
-**Qual `.ipa` instalar:** o CI gera dois ficheiros, dentro do artefacto `SonyConv-ipa`:
-- **`SonyConv.ipa`**: tem a permissão para ligar ao Wi-Fi sozinha. Experimenta este primeiro.
-- **`SonyConv-sem-wifi-automatico.ipa`**: usa este se o Sideloadly recusar o primeiro. Liga-te ao Wi-Fi da câmara à mão; o resto é igual.
+**Instalar:** o CI gera `SonyConv.ipa` (dentro do artefacto `SonyConv-ipa`), que se instala com o Sideloadly e qualquer Apple ID.
 
 A app lembra-se do que já importaste (✓ na miniatura) para evitar duplicados. Se uma transferência falhar, a app tenta outra vez automaticamente. Se voltar a falhar, a foto continua selecionada para tentares de novo.
 

@@ -37,13 +37,14 @@ enum DemoData {
                                       kind: isVideo ? .video : .photo,
                                       date: String(format: "2026-12-%02dT1%d:00:00", 20 - i / 4, i % 10),
                                       original: resource,
-                                      thumbnailURL: file))
+                                      thumbnailURL: file,
+                                      previewURL: isVideo ? nil : file))
         }
         return result
     }
 
     private static func render(_ image: UIImage, cx: CGFloat, cy: CGFloat, zoom: CGFloat) -> UIImage? {
-        let side: CGFloat = 480
+        let side: CGFloat = 900
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in

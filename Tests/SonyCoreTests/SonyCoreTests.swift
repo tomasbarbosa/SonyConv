@@ -58,7 +58,20 @@ final class SonyCoreTests: XCTestCase {
         XCTAssertEqual(media.filename, "DSC00001.JPG")
         XCTAssertEqual(media.original.url.lastPathComponent, "ORG.JPG")
         XCTAssertEqual(media.original.size, 7_340_032)
+        XCTAssertEqual(media.previewURL?.lastPathComponent, "2M.JPG")
         XCTAssertEqual(media.thumbnailURL?.lastPathComponent, "TN.JPG")
+    }
+
+    func testPreviewFallsBackToOriginalForPhotos() {
+        let org = DIDLResource(url: URL(string: "http://c/ORG.JPG")!, protocolInfo: "http-get:*:image/jpeg:DLNA.ORG_CI=0", size: 9)
+        let tn = DIDLResource(url: URL(string: "http://c/TN.JPG")!, protocolInfo: "http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_TN;DLNA.ORG_CI=1")
+        let obj = DIDLObject(id: "1", parentID: "0", isContainer: false, title: "A.JPG",
+                             upnpClass: "object.item.imageItem.photo", resources: [tn, org])
+        XCTAssertEqual(ResourceSelector.media(from: obj)?.previewURL, org.url)
+        let video = DIDLObject(id: "2", parentID: "0", isContainer: false, title: "V.MP4",
+                               upnpClass: "object.item.videoItem",
+                               resources: [DIDLResource(url: URL(string: "http://c/V.MP4")!, protocolInfo: "http-get:*:video/mp4:DLNA.ORG_CI=0"), tn])
+        XCTAssertNil(ResourceSelector.media(from: video)?.previewURL)
     }
 
     func testOriginalSelectionWithoutCIFlagPrefersBiggestFile() {

@@ -96,14 +96,18 @@ public struct CameraMedia: Identifiable, Hashable, Sendable {
     /// Versão original (sem conversão nem redimensionamento).
     public var original: DIDLResource
     public var thumbnailURL: URL?
+    /// Versão média (ex.: JPEG_LRG 1616×1080) usada só na pré-visualização; nil = usar a miniatura.
+    public var previewURL: URL?
 
-    public init(id: String, filename: String, kind: MediaKind, date: String?, original: DIDLResource, thumbnailURL: URL?) {
+    public init(id: String, filename: String, kind: MediaKind, date: String?, original: DIDLResource,
+                thumbnailURL: URL?, previewURL: URL? = nil) {
         self.id = id
         self.filename = filename
         self.kind = kind
         self.date = date
         self.original = original
         self.thumbnailURL = thumbnailURL
+        self.previewURL = previewURL
     }
 
     /// Chave estável usada para lembrar o que já foi importado.

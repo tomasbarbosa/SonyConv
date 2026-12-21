@@ -182,6 +182,28 @@ public enum ResourceSelector {
         return smallest.url
     }
 
+    /// Versão para pré-visualizar: a maior imagem com até ~3 MP (a original de 24 MP é demasiado
+    /// lenta pelo Wi-Fi da câmara). Se a câmara só tiver miniatura e original, usa a original.
+    public static func preview(for object: DIDLObject, kind: MediaKind, original: DIDLResource) -> URL? {
+        let limit = 3_200_000
+        let images = object.resources.filter { $0.mimeType.hasPrefix("image/") && $0.url != original.url }
+        func pixels(_ r: DIDLResource) -> Int {
+            if let p = r.pixelCount { return p }
+            switch profileRank(r) {
+            case 0: return 160 * 120
+            case 1: return 640 * 480
+            case 2: return 1024 * 768
+            default: return 1616 * 1080
+            }
+        }
+        var best: DIDLResource?
+        for r in images where pixels(r) <= limit && pixels(r) > 160 * 160 {
+            if best.map({ pixels(r) > pixels($0) }) ?? true { best = r }
+        }
+        if let best { return best.url }
+        return kind == .photo ? original.url : nil
+    }
+
     public static func media(from object: DIDLObject) -> CameraMedia? {
         guard !object.isContainer, let kind = kind(of: object),
               let original = original(in: object.resources, kind: kind) else { return nil }
@@ -190,7 +212,8 @@ public enum ResourceSelector {
                            kind: kind,
                            date: object.date,
                            original: original,
-                           thumbnailURL: thumbnail(for: object))
+                           thumbnailURL: thumbnail(for: object),
+                           previewURL: preview(for: object, kind: kind, original: original))
     }
 }
 
