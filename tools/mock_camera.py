@@ -16,7 +16,9 @@ import html
 import io
 import os
 import re
+import socket
 import sys
+import threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 PAGE_LIMIT = 2  # a câmara real também devolve resultados por páginas
@@ -189,17 +191,37 @@ def make_handler(lib):
     return Handler
 
 
+def ssdp_responder(host, ssdp_port, http_port):
+    """Responde a M-SEARCH (unicast) como a câmara: indica onde está a descrição UPnP."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind((host, ssdp_port))
+    while True:
+        data, addr = sock.recvfrom(4096)
+        if not data.startswith(b"M-SEARCH"):
+            continue
+        st = re.search(rb"(?im)^ST:\s*(.+?)\r?$", data)
+        st = st.group(1).decode() if st else "ssdp:all"
+        resp = ("HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nEXT:\r\n"
+                f"LOCATION: http://{host}:{http_port}/DmsRmtDesc.xml\r\nSERVER: UPnP/1.0 SonyImagingDevice/1.0\r\n"
+                f"ST: {st}\r\nUSN: uuid:00000000-0000-1010-8000-000000000000::{st}\r\n\r\n")
+        sock.sendto(resp.encode(), addr)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=64321)
     ap.add_argument("--photos", type=int, default=5)
     ap.add_argument("--dir", default="mock_originals", help="onde guardar os originais gerados")
+    ap.add_argument("--ssdp-port", type=int, default=0, help="porta UDP para responder a SSDP (0 = desligado; a câmara usa 1900)")
     args = ap.parse_args()
     lib = Library(args.photos, args.dir)
     for name in sorted(os.listdir(args.dir)):
         with open(os.path.join(args.dir, name), "rb") as f:
             print(f"{hashlib.sha256(f.read()).hexdigest()}  {name}")
+    if args.ssdp_port:
+        threading.Thread(target=ssdp_responder, args=(args.host, args.ssdp_port, args.port), daemon=True).start()
     print(f"Simulador pronto: http://{args.host}:{args.port}/DmsRmtDesc.xml", flush=True)
     ThreadingHTTPServer((args.host, args.port), make_handler(lib)).serve_forever()
 

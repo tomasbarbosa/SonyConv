@@ -35,6 +35,9 @@ final class CameraViewModel: ObservableObject {
     @Published private(set) var connectStatus: String?
     /// true quando o iOS não deixou a app ligar-se sozinha e o utilizador tem de escolher a rede.
     @Published private(set) var needsManualWiFi = false
+    /// Porque é que a câmara ainda não respondeu (mostrado enquanto a app espera).
+    @Published private(set) var waitingHint: String?
+    private var diagnoseNowRequested = false
 
     @Published var address: String {
         didSet { UserDefaults.standard.set(address, forKey: Keys.address) }
@@ -90,27 +93,33 @@ final class CameraViewModel: ObservableObject {
         phase = .connecting
         lastSummary = nil
         needsManualWiFi = false
+        waitingHint = nil
+        diagnoseNowRequested = false
         defer {
             connectStatus = nil
             needsManualWiFi = false
+            waitingHint = nil
         }
         do {
-            let client = try CameraClient(address: address)
+            let configured = try CameraClient(address: address).descriptionURL
+            let locator = CameraLocator(configuredURL: configured)
 
             connectStatus = "A procurar a câmara…"
-            if !(await client.probe(timeout: 2)) {
-                try await joinCameraWiFi(client)
+            var result = await locateWithRetries(locator)
+            if case .notFound(let diagnosis) = result {
+                if Self.isOnCameraNetwork(diagnosis) || trimmedSSID.isEmpty {
+                    // Já está na rede da câmara (ou não há rede configurada): não adianta esperar.
+                    throw ConnectError(diagnosis.message)
+                }
+                result = try await joinWiFiAndLocate(locator)
             }
 
+            let url = try Self.resolve(result)
+            if url != configured { address = url.absoluteString }
+            let client = CameraClient(descriptionURL: url)
+
             connectStatus = "A ler as fotos da câmara…"
-            let endpoint: ContentDirectoryEndpoint
-            do {
-                endpoint = try await client.discover()
-            } catch CameraError.cameraUnreachable(_) {
-                // Na primeira utilização o iOS pede autorização de "Rede local" e o 1.º pedido falha.
-                _ = try await client.waitUntilReachable(seconds: 15)
-                endpoint = try await client.discover()
-            }
+            let endpoint = try await client.discover()
             let items = try await client.listMedia(endpoint)
             self.client = client
             cameraName = endpoint.friendlyName
@@ -129,43 +138,90 @@ final class CameraViewModel: ObservableObject {
         }
     }
 
+    /// Botão "Já estou ligado": pára de esperar e mostra o motivo exato de a câmara não responder.
+    func diagnoseNow() {
+        diagnoseNowRequested = true
+    }
+
     private struct ConnectError: LocalizedError {
         let errorDescription: String?
         init(_ message: String) { errorDescription = message }
     }
 
-    /// Liga o iPhone ao Wi-Fi da câmara. Tenta sozinho; se o iOS não deixar, passa ao modo manual
-    /// (copia a palavra-passe e continua automaticamente assim que a câmara responder).
-    private func joinCameraWiFi(_ client: CameraClient) async throws {
-        let ssid = trimmedSSID
-        guard !ssid.isEmpty else {
-            throw ConnectError("A câmara não respondeu. Escreve o nome do Wi-Fi da câmara e a palavra-passe (aparecem no ecrã da câmara) para a app se ligar sozinha, ou liga-te à rede DIRECT-… nas Definições.")
-        }
+    private static func isOnCameraNetwork(_ diagnosis: Diagnosis) -> Bool {
+        diagnosis.interfaces.contains { $0.address.hasPrefix("192.168.122.") }
+    }
 
+    private static func resolve(_ result: LocateResult) throws -> URL {
+        switch result {
+        case .found(let url):
+            return url
+        case .remoteControlMode:
+            throw ConnectError("A câmara está no modo \"Controlar c/ Smartphone\", que não dá acesso às fotos. Na câmara escolhe MENU → Sem fios → \"Enviar p/ Smartphone\" → \"Selec. no Smartphone\" e tenta de novo.")
+        case .notFound(let diagnosis):
+            throw ConnectError(diagnosis.message)
+        }
+    }
+
+    /// Procura a câmara; se o iPhone já estiver na rede dela, tenta mais algumas vezes
+    /// (na 1.ª utilização o iOS mostra o pedido de "Rede local" e os primeiros pedidos falham).
+    private func locateWithRetries(_ locator: CameraLocator) async -> LocateResult {
+        var result = await locator.locate()
+        var attempt = 1
+        while case .notFound(let d) = result, Self.isOnCameraNetwork(d), attempt < 4, !Task.isCancelled {
+            connectStatus = "A câmara ainda não respondeu. Se o iOS pedir acesso à rede local, carrega em \"Permitir\"…"
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            result = await locator.locate()
+            attempt += 1
+        }
+        return result
+    }
+
+    /// Liga o iPhone ao Wi-Fi da câmara e espera que ela responda. Se o iOS não deixar a app
+    /// ligar-se sozinha, copia a palavra-passe e espera que o utilizador se ligue nas Definições.
+    private func joinWiFiAndLocate(_ locator: CameraLocator) async throws -> LocateResult {
+        let ssid = trimmedSSID
         connectStatus = "A ligar ao Wi-Fi \(ssid)…"
         switch await WiFiJoiner.join(ssid: ssid, password: wifiPassword) {
         case .joined, .alreadyConnected:
             connectStatus = "À espera da câmara…"
-            if try await client.waitUntilReachable(seconds: 30) { return }
-            throw ConnectError("O iPhone não conseguiu chegar à câmara pela rede \(ssid). Confirma que a câmara está em \"Enviar p/ Smartphone\" e que o nome e a palavra-passe estão certos.")
+            return try await waitForCamera(locator, seconds: 30)
         case .denied:
             throw ConnectError("Ligação ao Wi-Fi cancelada. Carrega em \"Ligar à câmara\" e escolhe \"Ligar\" no aviso do iOS.")
         case .invalidPassword:
             throw ConnectError("A palavra-passe do Wi-Fi não é válida (deve ter pelo menos 8 caracteres). Confirma-a no ecrã da câmara.")
         case .unavailable:
-            try await waitForManualWiFi(client, ssid: ssid)
+            if !wifiPassword.isEmpty { UIPasteboard.general.string = wifiPassword }
+            needsManualWiFi = true
+            connectStatus = "À espera que te ligues à rede \(ssid)…"
+            defer { needsManualWiFi = false }
+            return try await waitForCamera(locator, seconds: 300)
         }
     }
 
-    private func waitForManualWiFi(_ client: CameraClient, ssid: String) async throws {
-        if !wifiPassword.isEmpty {
-            UIPasteboard.general.string = wifiPassword
+    /// Repete a procura até a câmara aparecer, o tempo acabar, o utilizador carregar em
+    /// "Já estou ligado", ou o iPhone estar na rede da câmara e ela continuar sem responder.
+    private func waitForCamera(_ locator: CameraLocator, seconds: TimeInterval) async throws -> LocateResult {
+        let deadline = Date().addingTimeInterval(seconds)
+        var failuresOnCameraNetwork = 0
+        while true {
+            try Task.checkCancellation()
+            let result = await locator.locate()
+            guard case .notFound(let diagnosis) = result else { return result }
+            if Self.isOnCameraNetwork(diagnosis) {
+                failuresOnCameraNetwork += 1
+                waitingHint = "O iPhone já está na rede da câmara, mas ela ainda não respondeu. Se o iOS pedir acesso à rede local, carrega em \"Permitir\"."
+            } else if let wifi = diagnosis.interfaces.first(where: { $0.name == "en0" }) {
+                waitingHint = "Ainda não estás na rede da câmara (IP do iPhone: \(wifi.address))."
+            } else {
+                waitingHint = "Ainda não estás ligado a nenhum Wi-Fi."
+            }
+            if diagnoseNowRequested || failuresOnCameraNetwork >= 4 || Date() >= deadline {
+                diagnoseNowRequested = false
+                return result
+            }
+            try await Task.sleep(nanoseconds: 2_000_000_000)
         }
-        needsManualWiFi = true
-        connectStatus = "À espera que te ligues à rede \(ssid)…"
-        defer { needsManualWiFi = false }
-        if try await client.waitUntilReachable(seconds: 300) { return }
-        throw ConnectError("Passaram 5 minutos sem ligação à câmara. Liga-te à rede \(ssid) e tenta de novo.")
     }
 
     /// Abre as Definições do Wi-Fi (ou, se o iOS não deixar, as Definições).

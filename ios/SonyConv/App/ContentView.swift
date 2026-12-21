@@ -144,12 +144,20 @@ struct ConnectView: View {
                 .disabled(connecting)
 
                 if connecting {
-                    HStack {
-                        Text(model.connectStatus ?? "A ligar…")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Cancelar", role: .cancel) { model.cancelConnect() }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(model.connectStatus ?? "A ligar…")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Cancelar", role: .cancel) { model.cancelConnect() }
+                        }
+                        if let hint = model.waitingHint {
+                            Text(hint)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
 
@@ -180,6 +188,13 @@ struct ManualWiFiCard: View {
                 model.openWiFiSettings()
             } label: {
                 Label("Abrir Definições", systemImage: "gear")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            Button {
+                model.diagnoseNow()
+            } label: {
+                Label("Já estou ligado — verificar agora", systemImage: "checkmark.circle")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)

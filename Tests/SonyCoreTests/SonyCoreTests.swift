@@ -164,3 +164,50 @@ final class ReachabilityTests: XCTestCase {
         XCTAssertTrue(waited)
     }
 }
+
+final class LocatorTests: XCTestCase {
+    func testGatewayGuess() {
+        XCTAssertEqual(NetworkInterfaceInfo(name: "en0", address: "192.168.122.5", netmask: "255.255.255.0").gatewayGuess, "192.168.122.1")
+        XCTAssertNil(NetworkInterfaceInfo(name: "en0", address: "192.168.122.1", netmask: "255.255.255.0").gatewayGuess)
+        XCTAssertEqual(NetworkInterfaceInfo(name: "en0", address: "10.0.3.77", netmask: "255.255.0.0").gatewayGuess, "10.0.0.1")
+    }
+
+    func testInterfacesListed() {
+        // Num ambiente de testes há sempre pelo menos uma interface; e o loopback é excluído.
+        XCTAssertFalse(NetworkInterfaceInfo.current().contains { $0.name == "lo" || $0.name == "lo0" })
+    }
+
+    func testDiagnosisMessages() {
+        let blocked = Diagnosis(interfaces: [.init(name: "en0", address: "192.168.122.10", netmask: "255.255.255.0")],
+                                lastError: "x", localNetworkBlocked: true)
+        XCTAssertTrue(blocked.message.contains("Rede local"))
+        XCTAssertTrue(blocked.message.contains("192.168.122.10"))
+        let wrongNet = Diagnosis(interfaces: [.init(name: "en0", address: "192.168.1.20", netmask: "255.255.255.0")],
+                                 lastError: nil, localNetworkBlocked: false)
+        XCTAssertTrue(wrongNet.message.contains("DIRECT"))
+    }
+
+    func testLocateNotFound() async throws {
+        let locator = CameraLocator(configuredURL: URL(string: "http://127.0.0.2:9/DmsRmtDesc.xml")!, ssdpPort: 9, timeout: 1)
+        let result = await locator.locate()
+        guard case .notFound(let d) = result else { return XCTFail("esperava notFound, obtive \(result)") }
+        XCTAssertNotNil(d.lastError)
+    }
+
+    /// Endereço configurado errado: a câmara tem de ser encontrada pelo anúncio SSDP.
+    func testLocateFindsCameraBySSDP() async throws {
+        guard let port = ProcessInfo.processInfo.environment["SONYCONV_MOCK_SSDP_PORT"].flatMap(UInt16.init) else {
+            throw XCTSkip("Define SONYCONV_MOCK_SSDP_PORT para correr contra o simulador")
+        }
+        let urls = SSDP.search(host: "127.0.0.1", port: port, timeout: 1)
+        XCTAssertTrue(urls.contains { $0.path == "/DmsRmtDesc.xml" }, "\(urls)")
+
+        let wrong = URL(string: "http://127.0.0.1:9/errado.xml")!
+        let result = await CameraLocator(configuredURL: wrong, ssdpPort: port, timeout: 2).locate()
+        guard case .found(let url) = result else { return XCTFail("esperava found, obtive \(result)") }
+        XCTAssertEqual(url.path, "/DmsRmtDesc.xml")
+        let client = CameraClient(descriptionURL: url)
+        let media = try await client.listMedia(try await client.discover())
+        XCTAssertFalse(media.isEmpty)
+    }
+}

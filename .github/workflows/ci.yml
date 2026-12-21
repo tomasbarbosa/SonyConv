@@ -16,11 +16,11 @@ jobs:
         run: apt-get update -qq && apt-get install -y -qq python3 python3-pil
       - name: Simulador da câmara
         run: |
-          python3 tools/mock_camera.py --port 64321 --photos 3 --dir /tmp/originals > /tmp/mock.log 2>&1 &
+          python3 tools/mock_camera.py --port 64321 --ssdp-port 19000 --photos 3 --dir /tmp/originals > /tmp/mock.log 2>&1 &
           for i in $(seq 1 30); do grep -q "Simulador pronto" /tmp/mock.log && break; sleep 1; done
           cat /tmp/mock.log
       - name: Testes do núcleo
-        run: SONYCONV_MOCK_URL=http://127.0.0.1:64321/DmsRmtDesc.xml swift test
+        run: SONYCONV_MOCK_URL=http://127.0.0.1:64321/DmsRmtDesc.xml SONYCONV_MOCK_SSDP_PORT=19000 swift test
       - name: CLI transfere originais idênticos (sha256)
         run: |
           swift run sonyconv-cli http://127.0.0.1:64321/DmsRmtDesc.xml /tmp/cli-out
@@ -73,6 +73,10 @@ jobs:
           rm -rf Payload ipa && mkdir -p ipa
           # 1) SonyConv.ipa: com a permissão de ligar ao Wi-Fi sozinha (assinatura ad-hoc com entitlements;
           #    o Sideloadly volta a assinar com o teu Apple ID e mantém a permissão, se a conta a permitir).
+          echo "== conteúdo da app"; ls -la build/Release-iphoneos/SonyConv.app
+          echo "== Info.plist"; plutil -p build/Release-iphoneos/SonyConv.app/Info.plist
+          echo "== ícones no Assets.car"; xcrun assetutil --info build/Release-iphoneos/SonyConv.app/Assets.car | grep -E '"(Name|RenditionName)"' | sort -u | head -20
+          test -f build/Release-iphoneos/SonyConv.app/Assets.car
           mkdir Payload
           cp -R build/Release-iphoneos/SonyConv.app Payload/
           codesign --force --sign - --timestamp=none --entitlements ios/SonyConv.entitlements Payload/SonyConv.app
