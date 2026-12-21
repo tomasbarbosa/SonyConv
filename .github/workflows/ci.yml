@@ -126,6 +126,9 @@ jobs:
           }
           shot "1-ligar-sala" 6 -tab camera
           shot "1-ligar-boca" 11 -tab camera
+          shot "1-ligar-flowerboy" 16 -tab camera
+          shot "1-ligar-strokes" 21 -tab camera
+          shot "1-ligar-alfredo" 26 -tab camera
           shot "2-fotos" 4 -demo YES -demoSelect 3 -tab camera
           shot "3-preview" 5 -demo YES -demoSelect 3 -tab camera -preview 1 -cover 1
           shot "4-transferencias" 4 -demo YES -demoTransfers YES -tab transfers

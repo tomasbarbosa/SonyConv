@@ -4,14 +4,53 @@ import UIKit
 // Design único da app: vidro fosco por cima das capas do AlbumBG.
 // A cor de destaque acompanha a capa que está a aparecer: vermelho na sala, azul no rosto.
 
+/// As capas do fundo, na mesma ordem de COVERS em tools/capas_src.html.
 enum Cover: Int, CaseIterable {
-    case sala = 0
-    case boca = 1
+    case sala = 0       // AlbumBG: a sala vermelha
+    case boca = 1       // AlbumBG: o rosto azul
+    case flowerBoy = 2  // Tyler, the Creator: Flower Boy
+    case newAbnormal = 3 // The Strokes: The New Abnormal (Selfless)
+    case alfredo2 = 4   // Freddie Gibbs & The Alchemist: Alfredo 2 (1995)
 
-    var accent: Color { self == .sala ? Color(hex: 0xFF6A45) : Color(hex: 0x7FD6FF) }
-    var onAccent: Color { self == .sala ? .white : Color(hex: 0x04121C) }
-    var glow: Color { self == .sala ? Color(hex: 0xFF5028) : Color(hex: 0x3CB4FF) }
-    var imageName: String { self == .sala ? "demo_sala" : "demo_boca" }
+    var accent: Color {
+        switch self {
+        case .sala: return Color(hex: 0xFF6A45)
+        case .boca: return Color(hex: 0x7FD6FF)
+        case .flowerBoy: return Color(hex: 0xFF9F2E)
+        case .newAbnormal: return Color(hex: 0xF6C744)
+        case .alfredo2: return Color(hex: 0xE57AE0)
+        }
+    }
+
+    var onAccent: Color {
+        switch self {
+        case .sala: return .white
+        case .boca: return Color(hex: 0x04121C)
+        case .flowerBoy: return Color(hex: 0x1F0D00)
+        case .newAbnormal: return Color(hex: 0x1A1400)
+        case .alfredo2: return Color(hex: 0x240620)
+        }
+    }
+
+    var glow: Color {
+        switch self {
+        case .sala: return Color(hex: 0xFF5028)
+        case .boca: return Color(hex: 0x3CB4FF)
+        case .flowerBoy: return Color(hex: 0xFF7A1A)
+        case .newAbnormal: return Color(hex: 0x2FA8E0)
+        case .alfredo2: return Color(hex: 0xB040C8)
+        }
+    }
+
+    var imageName: String {
+        switch self {
+        case .sala: return "demo_sala"
+        case .boca: return "demo_boca"
+        case .flowerBoy: return "cover_flowerboy"
+        case .newAbnormal: return "cover_strokes"
+        case .alfredo2: return "cover_alfredo2"
+        }
+    }
 
     /// A imagem da capa (fica em memória: são só duas).
     @MainActor var image: UIImage? {

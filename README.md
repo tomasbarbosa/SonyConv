@@ -39,7 +39,7 @@ O SonyConv:
 5. Na primeira vez, no iPhone: **Definições → Geral → VPN e gestão de dispositivos**, toca no teu Apple ID e escolhe **Confiar**. Em iOS 16 ou mais recente, também tens de ativar **Definições → Privacidade e segurança → Modo de programador**.
 
 ### A app
-- **Câmara:** as capas do AlbumBG desenhadas com caracteres, sempre a mexer (de 5 em 5 segundos baralham-se e formam a outra capa), o nome da câmara e o botão **Ligar à câmara**. Depois de ligar aparecem as fotos, todas por selecionar.
+- **Câmara:** cinco capas desenhadas com caracteres, sempre a mexer: a sala vermelha e o rosto azul do AlbumBG, *Flower Boy* (Tyler, the Creator), *The New Abnormal* (The Strokes, de "Selfless") e *Alfredo 2* (Freddie Gibbs & The Alchemist, de "1995"). De 5 em 5 segundos os caracteres baralham-se e formam a capa seguinte, o nome da câmara e o botão **Ligar à câmara**. Depois de ligar aparecem as fotos, todas por selecionar.
   - **Toca numa foto** para a ver em grande (desliza para as outras e carrega em **Selecionar**).
   - **Toca no círculo** do canto para a selecionar logo na grelha, ou usa **Todas** / **Nenhuma**.
 - **Transferências:** o progresso e o estado de cada ficheiro (na fila, a transferir, na Galeria, erro). Os ficheiros com erro podem ser repetidos.
