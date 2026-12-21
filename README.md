@@ -39,10 +39,19 @@ O SonyConv:
 5. Na primeira vez, no iPhone: **Definições → Geral → VPN e gestão de dispositivos**, toca no teu Apple ID e escolhe **Confiar**. Em iOS 16 ou mais recente, também tens de ativar **Definições → Privacidade e segurança → Modo de programador**.
 
 ### Usar
-1. Na câmara: **MENU → Sem fios → Enviar p/ Smartphone → Selec. no Smartphone**.
-2. No iPhone: **Definições → Wi-Fi → DIRECT-xxxx:ILCE-6000**, com a palavra-passe que aparece no ecrã da câmara. O aviso "Sem Internet" é normal.
-3. Abre o **SonyConv** e carrega em **Ligar à câmara**. Quando o iOS pedir acesso à **rede local**, carrega em **Permitir**.
-4. As fotos novas ficam selecionadas automaticamente. Carrega em **Importar N para a Galeria** e, quando o iOS pedir, autoriza o acesso às Fotografias.
+1. Na primeira vez, escreve na app o **nome do Wi-Fi** da câmara (ex.: `DIRECT-AbCd:ILCE-6000`) e a **palavra-passe**. Os dois aparecem no ecrã da câmara. A palavra-passe fica guardada no Keychain do iPhone.
+2. Na câmara: **MENU → Sem fios → Enviar p/ Smartphone → Selec. no Smartphone**.
+3. Na app, carrega em **Ligar à câmara**. A app:
+   1. liga o iPhone ao Wi-Fi da câmara (o iOS pergunta "Ligar?" na primeira vez);
+   2. espera que a câmara responda (o iOS pede acesso à **rede local** na primeira vez: carrega em **Permitir**);
+   3. lê as fotos e mostra a grelha.
+4. Toca nas fotos para escolher quantas quiseres, ou usa **Todas** / **Nenhuma**. Depois carrega em **Importar N para a Galeria**.
+
+**Se o iOS não deixar a app ligar-se sozinha ao Wi-Fi:** isto acontece com apps assinadas com uma conta Apple gratuita, que geralmente não têm a permissão *Hotspot Configuration*. Nesse caso, a app copia a palavra-passe e mostra o botão **Abrir Definições**. Escolhe a rede `DIRECT-…`, cola a palavra-passe e volta à app, que continua sozinha.
+
+**Qual `.ipa` instalar:** o CI gera dois ficheiros, dentro do artefacto `SonyConv-ipa`:
+- **`SonyConv.ipa`**: tem a permissão para ligar ao Wi-Fi sozinha. Experimenta este primeiro.
+- **`SonyConv-sem-wifi-automatico.ipa`**: usa este se o Sideloadly recusar o primeiro. Liga-te ao Wi-Fi da câmara à mão; o resto é igual.
 
 A app lembra-se do que já importaste (✓ na miniatura) para evitar duplicados. Se uma transferência falhar, a app tenta outra vez automaticamente. Se voltar a falhar, a foto continua selecionada para tentares de novo.
 
