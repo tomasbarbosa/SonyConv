@@ -38,6 +38,12 @@ O SonyConv:
 4. Liga o iPhone ao Mac por cabo, escolhe-o lá em cima como destino e carrega em ▶︎ **Run**.
 5. Na primeira vez, no iPhone: **Definições → Geral → VPN e gestão de dispositivos**, toca no teu Apple ID e escolhe **Confiar**. Em iOS 16 ou mais recente, também tens de ativar **Definições → Privacidade e segurança → Modo de programador**.
 
+### A app
+- **Câmara:** liga ao Wi-Fi da câmara e, depois de ligada, mostra as fotos, todas por selecionar. Toca nas que quiseres ou usa **Todas**.
+- **Transferências:** o progresso e o estado de cada ficheiro (na fila, a transferir, na Galeria, erro). Os ficheiros com erro podem ser repetidos.
+- **Definições:** o design (**Estúdio**, **Película** ou **ASCII**), o Wi-Fi da câmara, o endereço e o histórico.
+- **Ver demonstração sem câmara** (no separador Câmara): fotos de exemplo para experimentar os designs. Não grava nada na Galeria.
+
 ### Usar
 1. Na primeira vez, escreve na app o **nome do Wi-Fi** da câmara (ex.: `DIRECT-AbCd:ILCE-6000`) e a **palavra-passe**. Os dois aparecem no ecrã da câmara. A palavra-passe fica guardada no Keychain do iPhone.
 2. Na câmara: **MENU → Sem fios → Enviar p/ Smartphone → Selec. no Smartphone**.

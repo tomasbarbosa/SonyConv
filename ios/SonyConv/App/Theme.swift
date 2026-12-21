@@ -21,7 +21,7 @@ enum AppDesign: String, CaseIterable, Identifiable {
         switch self {
         case .estudio: return "Limpo e luminoso, ao estilo do iOS. Segue o modo claro/escuro."
         case .pelicula: return "Câmara escura: folha de contacto, molduras e luz vermelha de laboratório."
-        case .ascii: return "Terminal monoespaçado com as cores do AlbumBG."
+        case .ascii: return "Terminal monoespaçado, preto e laranja-avermelhado."
         }
     }
 

@@ -9,31 +9,15 @@ struct SonyConvApp: App {
     }
 }
 
-/// Ecrã de entrada (AlbumBG) por cima das três páginas: Câmara, Transferências e Definições.
+/// As três páginas: Câmara, Transferências e Definições.
 struct RootView: View {
     @StateObject private var model = CameraViewModel()
-    @State private var locked: Bool
-
-    init() {
-        let defaults = UserDefaults.standard
-        let showLock = defaults.object(forKey: "sonyconv.showLockOnLaunch") as? Bool ?? true
-        _locked = State(initialValue: showLock && !defaults.bool(forKey: "skipLock"))
-    }
 
     var body: some View {
         let theme = model.design.theme
-        ZStack {
-            MainTabs(model: model)
-            if locked {
-                LockScreen {
-                    locked = false
-                }
-                .transition(.identity)
-                .zIndex(1)
-            }
-        }
+        MainTabs(model: model)
         .environment(\.theme, theme)
-        .preferredColorScheme(locked ? .dark : theme.colorScheme)
+        .preferredColorScheme(theme.colorScheme)
         .tint(theme.accent)
         .alert("Atenção", isPresented: Binding(
             get: { model.errorMessage != nil },
@@ -47,7 +31,7 @@ struct RootView: View {
     }
 
     /// Argumentos usados pelo CI para tirar capturas de ecrã de cada design
-    /// (ex.: -design pelicula -tab transfers -demo YES -demoSelect 3 -demoTransfers YES -skipLock YES).
+    /// (ex.: -design pelicula -tab transfers -demo YES -demoSelect 3 -demoTransfers YES).
     private func applyLaunchArguments() {
         let defaults = UserDefaults.standard
         if let raw = defaults.string(forKey: "design"), let design = AppDesign(rawValue: raw) {

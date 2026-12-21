@@ -133,13 +133,11 @@ jobs:
             echo "SHOT-BEGIN $name"; base64 -b 120 -i "shots/$name.jpg"; echo "SHOT-END $name"
           }
           for d in estudio pelicula ascii; do
-            shot "$d-1-entrada" 3 -design $d -demo YES
-            shot "$d-2-ligar" 3 -design $d -skipLock YES -tab camera
-            shot "$d-3-fotos" 4 -design $d -skipLock YES -demo YES -demoSelect 3 -tab camera
-            shot "$d-4-transferencias" 4 -design $d -skipLock YES -demo YES -demoTransfers YES -tab transfers
-            shot "$d-5-definicoes" 3 -design $d -skipLock YES -tab settings
+            shot "$d-2-ligar" 3 -design $d -tab camera
+            shot "$d-3-fotos" 4 -design $d -demo YES -demoSelect 3 -tab camera
+            shot "$d-4-transferencias" 4 -design $d -demo YES -demoTransfers YES -tab transfers
+            shot "$d-5-definicoes" 3 -design $d -tab settings
           done
-          shot "albumbg-7s" 7 -design estudio
       - uses: actions/upload-artifact@v4
         with:
           name: capturas

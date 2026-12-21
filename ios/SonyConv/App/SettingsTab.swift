@@ -21,12 +21,6 @@ struct SettingsTab: View {
                                 withAnimation(.easeInOut(duration: 0.25)) { model.design = design }
                             }
                         }
-                        Toggle(isOn: $model.showLockOnLaunch) {
-                            Text("Ecrã AlbumBG ao abrir")
-                                .font(theme.font(.subheadline))
-                                .foregroundStyle(theme.text)
-                        }
-                        .tint(theme.accent)
                     }
 
                     ThemedCard {

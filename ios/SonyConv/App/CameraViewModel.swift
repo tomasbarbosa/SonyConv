@@ -22,7 +22,6 @@ final class CameraViewModel: ObservableObject {
     private enum Keys {
         static let address = "sonyconv.cameraAddress"
         static let design = "sonyconv.design"
-        static let showLock = "sonyconv.showLockOnLaunch"
         static let ssid = "sonyconv.cameraSSID"
     }
 
@@ -57,11 +56,6 @@ final class CameraViewModel: ObservableObject {
         didSet { UserDefaults.standard.set(design.rawValue, forKey: Keys.design) }
     }
 
-    /// Mostrar o ecrã AlbumBG (deslizar para cima) ao abrir a app.
-    @Published var showLockOnLaunch: Bool {
-        didSet { UserDefaults.standard.set(showLockOnLaunch, forKey: Keys.showLock) }
-    }
-
     /// Ficheiros enviados para transferência nesta sessão (por ordem), para o separador Transferências.
     @Published private(set) var transferItems: [CameraMedia] = []
     @Published private(set) var currentTransferName: String?
@@ -88,7 +82,6 @@ final class CameraViewModel: ObservableObject {
         let defaults = UserDefaults.standard
         address = defaults.string(forKey: Keys.address) ?? CameraClient.defaultDescriptionURL
         design = defaults.string(forKey: Keys.design).flatMap(AppDesign.init(rawValue:)) ?? .estudio
-        showLockOnLaunch = defaults.object(forKey: Keys.showLock) as? Bool ?? true
         wifiSSID = defaults.string(forKey: Keys.ssid) ?? ""
         wifiPassword = KeychainStore.password()
         importedCount = history.count
