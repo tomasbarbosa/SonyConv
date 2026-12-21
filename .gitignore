@@ -7,3 +7,6 @@ xcuserdata/
 __pycache__/
 mock_originals/
 SonyA6000/
+build/
+Payload/
+*.ipa

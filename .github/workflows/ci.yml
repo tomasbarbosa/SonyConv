@@ -64,5 +64,22 @@ jobs:
         run: |
           xcodebuild -project ios/SonyConv.xcodeproj -target SonyConv \
             -sdk iphoneos -configuration Release \
-            CODE_SIGNING_ALLOWED=NO build | tail -n 40
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 40
           exit ${PIPESTATUS[0]}
+      - name: Criar SonyConv.ipa (sem assinatura)
+        run: |
+          rm -rf Payload SonyConv.ipa
+          mkdir Payload
+          cp -R build/Release-iphoneos/SonyConv.app Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload SonyConv.ipa
+          unzip -l SonyConv.ipa | tail -n 5
+          ls -lh SonyConv.ipa
+      - name: Guardar o .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: SonyConv-ipa
+          path: SonyConv.ipa
+          if-no-files-found: error
+          retention-days: 90
