@@ -62,7 +62,7 @@ struct LockScreen: View {
                         }
                     }
                     .environment(\.locale, Locale(identifier: "pt_PT"))
-                    .padding(.top, geo.safeAreaInsets.top + 40)
+                    .padding(.top, 36)
 
                     Text(theme.design == .ascii ? "sonyconv://a6000" : "SonyConv")
                         .font(theme.font(.subheadline, weight: .semibold))
@@ -80,7 +80,7 @@ struct LockScreen: View {
                             .tracking(theme.tracking * 0.6)
                     }
                     .opacity(1 - Double(progress) * 2)
-                    .padding(.bottom, geo.safeAreaInsets.bottom + 28)
+                    .padding(.bottom, 16)
                 }
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.5), radius: 10)
@@ -118,7 +118,6 @@ struct LockScreen: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { unlock(height: height) }
         }
-        .ignoresSafeArea()
         .onAppear {
             withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { hintUp = true }
         }
