@@ -9,6 +9,7 @@
 /* Begin PBXFileReference section */
 		5C0A10012D00000000000001 /* SonyConv.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SonyConv.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5C0A10012D00000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5C0A10012D00000000000011 /* SonyConv.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SonyConv.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -35,6 +36,7 @@
 			children = (
 				5C0A10012D00000000000003 /* SonyConv */,
 				5C0A10012D00000000000002 /* Info.plist */,
+				5C0A10012D00000000000011 /* SonyConv.entitlements */,
 				5C0A10012D00000000000006 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -192,6 +194,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = SonyConv.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
@@ -223,6 +226,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = SonyConv.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";

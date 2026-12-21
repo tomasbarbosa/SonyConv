@@ -59,37 +59,76 @@ struct ContentView: View {
 
 struct ConnectView: View {
     @ObservedObject var model: CameraViewModel
+    @State private var showPassword = false
+
+    private var connecting: Bool { model.phase == .connecting }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 20) {
                 HStack {
                     Spacer()
                     Image(systemName: "camera.on.rectangle")
-                        .font(.system(size: 64, weight: .light))
+                        .font(.system(size: 60, weight: .light))
                         .foregroundStyle(Color.accentColor)
                     Spacer()
                 }
-                .padding(.top, 24)
+                .padding(.top, 16)
 
                 Text("Importar fotos da Sony A6000")
                     .font(.title2.bold())
                     .frame(maxWidth: .infinity, alignment: .center)
 
-                VStack(alignment: .leading, spacing: 14) {
-                    StepRow(number: 1, text: "Na câmara: MENU → Sem fios (ícone de antena) → \"Enviar p/ Smartphone\" (Send to Smartphone) → \"Selec. neste disp.\" ou \"Selecionar no Smartphone\".")
-                    StepRow(number: 2, text: "A câmara mostra o nome da rede (DIRECT-xxxx:ILCE-6000) e a palavra-passe.")
-                    StepRow(number: 3, text: "No iPhone: Definições → Wi-Fi → escolhe a rede DIRECT-xxxx e introduz a palavra-passe. Ignora o aviso \"Sem ligação à Internet\".")
-                    StepRow(number: 4, text: "Volta a esta app e carrega em \"Ligar à câmara\". Se aparecer o pedido de acesso à rede local, carrega em Permitir.")
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Wi-Fi da câmara")
+                        .font(.headline)
+                    TextField("Nome da rede (ex.: DIRECT-AbCd:ILCE-6000)", text: $model.wifiSSID)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(connecting)
+                    HStack {
+                        Group {
+                            if showPassword {
+                                TextField("Palavra-passe", text: $model.wifiPassword)
+                            } else {
+                                SecureField("Palavra-passe", text: $model.wifiPassword)
+                            }
+                        }
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(connecting)
+                        Button {
+                            showPassword.toggle()
+                        } label: {
+                            Image(systemName: showPassword ? "eye.slash" : "eye")
+                        }
+                        .accessibilityLabel(showPassword ? "Esconder palavra-passe" : "Mostrar palavra-passe")
+                    }
+                    Text("Só precisas de escrever isto uma vez. O nome e a palavra-passe aparecem no ecrã da câmara.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 .padding()
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
 
+                VStack(alignment: .leading, spacing: 12) {
+                    StepRow(number: 1, text: "Na câmara: MENU → Sem fios → \"Enviar p/ Smartphone\" → \"Selec. no Smartphone\".")
+                    StepRow(number: 2, text: "Carrega em \"Ligar à câmara\". A app liga-se ao Wi-Fi e mostra as fotos. Se o iOS perguntar, carrega em \"Ligar\" e \"Permitir\".")
+                }
+                .padding()
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+
+                if model.needsManualWiFi {
+                    ManualWiFiCard(model: model)
+                }
+
                 Button {
-                    Task { await model.connect() }
+                    model.startConnect()
                 } label: {
                     HStack {
-                        if model.phase == .connecting {
+                        if connecting {
                             ProgressView()
                                 .tint(.white)
                             Text("A ligar…")
@@ -102,7 +141,17 @@ struct ConnectView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(model.phase == .connecting)
+                .disabled(connecting)
+
+                if connecting {
+                    HStack {
+                        Text(model.connectStatus ?? "A ligar…")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Cancelar", role: .cancel) { model.cancelConnect() }
+                    }
+                }
 
                 Label("As fotos são copiadas em qualidade original, byte a byte: sem redimensionar, sem recomprimir, com todos os dados EXIF.", systemImage: "checkmark.seal")
                     .font(.footnote)
@@ -110,6 +159,33 @@ struct ConnectView: View {
             }
             .padding()
         }
+        .scrollDismissesKeyboard(.interactively)
+    }
+}
+
+/// Aparece quando o iOS não deixa a app ligar-se sozinha ao Wi-Fi.
+struct ManualWiFiCard: View {
+    @ObservedObject var model: CameraViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Liga-te à rede da câmara", systemImage: "wifi.exclamationmark")
+                .font(.headline)
+            Text("O iOS não deixou a app ligar-se sozinha (acontece com apps instaladas com uma conta Apple gratuita).")
+                .font(.subheadline)
+            Text("1. Carrega em \"Abrir Definições\" → Wi-Fi.\n2. Escolhe \(model.trimmedSSID.isEmpty ? "a rede DIRECT-…" : model.trimmedSSID).\n3. Cola a palavra-passe\(model.wifiPassword.isEmpty ? "" : " (já está copiada)").\n4. Volta à app: ela continua sozinha.")
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                model.openWiFiSettings()
+            } label: {
+                Label("Abrir Definições", systemImage: "gear")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+        }
+        .padding()
+        .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
     }
 }
 
@@ -139,6 +215,7 @@ struct MediaGridView: View {
 
     var body: some View {
         ScrollView {
+            SelectionHeader(model: model)
             LazyVGrid(columns: columns, spacing: 2) {
                 ForEach(model.media) { item in
                     MediaCell(item: item,
@@ -157,6 +234,36 @@ struct MediaGridView: View {
         .safeAreaInset(edge: .bottom) {
             ImportBar(model: model)
         }
+    }
+}
+
+struct SelectionHeader: View {
+    @ObservedObject var model: CameraViewModel
+
+    private var allSelected: Bool {
+        !model.media.isEmpty && model.selection.count == model.media.count
+    }
+
+    private var toggleTitle: String { allSelected ? "Nenhuma" : "Todas" }
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(model.selection.count) de \(model.media.count) selecionadas")
+                    .font(.subheadline.bold())
+                Text("Toca nas fotos para escolher quantas quiseres.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(toggleTitle) {
+                if allSelected { model.clearSelection() } else { model.selectAll() }
+            }
+            .buttonStyle(.bordered)
+            .disabled(model.phase == .importing)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
     }
 }
 
@@ -300,6 +407,17 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    TextField("Nome da rede (DIRECT-…)", text: $model.wifiSSID)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("Palavra-passe", text: $model.wifiPassword)
+                } header: {
+                    Text("Wi-Fi da câmara")
+                } footer: {
+                    Text("A palavra-passe fica guardada no Keychain do iPhone.")
+                }
+
                 Section {
                     TextField("Endereço", text: $model.address)
                         .keyboardType(.URL)

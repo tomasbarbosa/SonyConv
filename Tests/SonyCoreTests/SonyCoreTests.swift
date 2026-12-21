@@ -141,3 +141,26 @@ final class SonyCoreTests: XCTestCase {
         }
     }
 }
+
+final class ReachabilityTests: XCTestCase {
+    func testProbeFailsFastWhenNothingListens() async throws {
+        let client = try CameraClient(address: "http://127.0.0.1:9/DmsRmtDesc.xml")
+        let start = Date()
+        let reachable = await client.probe(timeout: 1)
+        XCTAssertFalse(reachable)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        let waited = try await client.waitUntilReachable(seconds: 1, interval: 0.2)
+        XCTAssertFalse(waited)
+    }
+
+    func testProbeSucceedsAgainstMockCamera() async throws {
+        guard let address = ProcessInfo.processInfo.environment["SONYCONV_MOCK_URL"] else {
+            throw XCTSkip("Define SONYCONV_MOCK_URL para correr contra o simulador")
+        }
+        let client = try CameraClient(address: address)
+        let reachable = await client.probe(timeout: 2)
+        XCTAssertTrue(reachable)
+        let waited = try await client.waitUntilReachable(seconds: 5)
+        XCTAssertTrue(waited)
+    }
+}

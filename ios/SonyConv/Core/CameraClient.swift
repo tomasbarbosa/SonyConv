@@ -58,6 +58,30 @@ public final class CameraClient: @unchecked Sendable {
         return (data, http)
     }
 
+    // MARK: - Disponibilidade
+
+    /// true se a câmara responder dentro de `timeout` segundos (sem lançar erros).
+    public func probe(timeout: TimeInterval = 2) async -> Bool {
+        var request = URLRequest(url: descriptionURL)
+        request.httpMethod = "GET"
+        request.timeoutInterval = timeout
+        guard let (_, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse else { return false }
+        return (200..<300).contains(http.statusCode)
+    }
+
+    /// Espera até a câmara responder (ex.: enquanto o iPhone se liga ao Wi-Fi dela).
+    /// Devolve false se passar `seconds` sem resposta. Respeita o cancelamento da tarefa.
+    public func waitUntilReachable(seconds: TimeInterval, interval: TimeInterval = 1.5) async throws -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            try Task.checkCancellation()
+            if await probe(timeout: 2) { return true }
+            try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+        }
+        return await probe(timeout: 2)
+    }
+
     // MARK: - Descoberta
 
     public func discover() async throws -> ContentDirectoryEndpoint {

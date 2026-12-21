@@ -17,6 +17,7 @@ final class CameraViewModel: ObservableObject {
     private enum Keys {
         static let address = "sonyconv.cameraAddress"
         static let autoSelectNew = "sonyconv.autoSelectNew"
+        static let ssid = "sonyconv.cameraSSID"
     }
 
     @Published private(set) var phase: Phase = .idle
@@ -30,6 +31,11 @@ final class CameraViewModel: ObservableObject {
     @Published private(set) var importedCount = 0
     @Published var errorMessage: String?
 
+    /// Texto do passo atual da ligação ("A ligar ao Wi-Fi…", "A ler as fotos…").
+    @Published private(set) var connectStatus: String?
+    /// true quando o iOS não deixou a app ligar-se sozinha e o utilizador tem de escolher a rede.
+    @Published private(set) var needsManualWiFi = false
+
     @Published var address: String {
         didSet { UserDefaults.standard.set(address, forKey: Keys.address) }
     }
@@ -38,31 +44,71 @@ final class CameraViewModel: ObservableObject {
         didSet { UserDefaults.standard.set(autoSelectNew, forKey: Keys.autoSelectNew) }
     }
 
+    /// Nome da rede Wi-Fi da câmara (ex.: DIRECT-AbCd:ILCE-6000).
+    @Published var wifiSSID: String {
+        didSet { UserDefaults.standard.set(wifiSSID, forKey: Keys.ssid) }
+    }
+
+    /// Palavra-passe do Wi-Fi da câmara (guardada no Keychain).
+    @Published var wifiPassword: String {
+        didSet { KeychainStore.setPassword(wifiPassword) }
+    }
+
     private let history = ImportHistory()
     private var client: CameraClient?
     private var importTask: Task<Void, Never>?
+    private var connectTask: Task<Void, Never>?
 
     init() {
         let defaults = UserDefaults.standard
         address = defaults.string(forKey: Keys.address) ?? CameraClient.defaultDescriptionURL
         autoSelectNew = defaults.object(forKey: Keys.autoSelectNew) as? Bool ?? true
+        wifiSSID = defaults.string(forKey: Keys.ssid) ?? ""
+        wifiPassword = KeychainStore.password()
         importedCount = history.count
     }
 
+    var trimmedSSID: String { wifiSSID.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     // MARK: - Ligação
+
+    /// Botão "Ligar à câmara": liga ao Wi-Fi, espera pela câmara e lê as fotos, tudo sozinho.
+    func startConnect() {
+        guard connectTask == nil, phase != .connecting, phase != .importing else { return }
+        connectTask = Task { [weak self] in
+            await self?.connect()
+            self?.connectTask = nil
+        }
+    }
+
+    func cancelConnect() {
+        connectTask?.cancel()
+    }
 
     func connect() async {
         guard phase != .connecting, phase != .importing else { return }
         phase = .connecting
         lastSummary = nil
+        needsManualWiFi = false
+        defer {
+            connectStatus = nil
+            needsManualWiFi = false
+        }
         do {
             let client = try CameraClient(address: address)
+
+            connectStatus = "A procurar a câmara…"
+            if !(await client.probe(timeout: 2)) {
+                try await joinCameraWiFi(client)
+            }
+
+            connectStatus = "A ler as fotos da câmara…"
             let endpoint: ContentDirectoryEndpoint
             do {
                 endpoint = try await client.discover()
             } catch CameraError.cameraUnreachable(_) {
                 // Na primeira utilização o iOS pede autorização de "Rede local" e o 1.º pedido falha.
-                try await Task.sleep(nanoseconds: 2_000_000_000)
+                _ = try await client.waitUntilReachable(seconds: 15)
                 endpoint = try await client.discover()
             }
             let items = try await client.listMedia(endpoint)
@@ -73,12 +119,61 @@ final class CameraViewModel: ObservableObject {
             selection = autoSelectNew ? Set(items.filter { !history.contains($0) }.map(\.id)) : []
             phase = .ready
             if items.isEmpty {
-                errorMessage = "A câmara não tem fotos disponíveis. No menu da câmara escolhe \"Enviar p/ Smartphone\" → \"Selec. neste Smartphone\"."
+                errorMessage = "A câmara não tem fotos disponíveis. No menu da câmara escolhe \"Enviar p/ Smartphone\" → \"Selec. no Smartphone\"."
             }
         } catch {
             phase = media.isEmpty ? .idle : .ready
             if !(error is CancellationError) {
                 errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private struct ConnectError: LocalizedError {
+        let errorDescription: String?
+        init(_ message: String) { errorDescription = message }
+    }
+
+    /// Liga o iPhone ao Wi-Fi da câmara. Tenta sozinho; se o iOS não deixar, passa ao modo manual
+    /// (copia a palavra-passe e continua automaticamente assim que a câmara responder).
+    private func joinCameraWiFi(_ client: CameraClient) async throws {
+        let ssid = trimmedSSID
+        guard !ssid.isEmpty else {
+            throw ConnectError("A câmara não respondeu. Escreve o nome do Wi-Fi da câmara e a palavra-passe (aparecem no ecrã da câmara) para a app se ligar sozinha, ou liga-te à rede DIRECT-… nas Definições.")
+        }
+
+        connectStatus = "A ligar ao Wi-Fi \(ssid)…"
+        switch await WiFiJoiner.join(ssid: ssid, password: wifiPassword) {
+        case .joined, .alreadyConnected:
+            connectStatus = "À espera da câmara…"
+            if try await client.waitUntilReachable(seconds: 30) { return }
+            throw ConnectError("O iPhone não conseguiu chegar à câmara pela rede \(ssid). Confirma que a câmara está em \"Enviar p/ Smartphone\" e que o nome e a palavra-passe estão certos.")
+        case .denied:
+            throw ConnectError("Ligação ao Wi-Fi cancelada. Carrega em \"Ligar à câmara\" e escolhe \"Ligar\" no aviso do iOS.")
+        case .invalidPassword:
+            throw ConnectError("A palavra-passe do Wi-Fi não é válida (deve ter pelo menos 8 caracteres). Confirma-a no ecrã da câmara.")
+        case .unavailable:
+            try await waitForManualWiFi(client, ssid: ssid)
+        }
+    }
+
+    private func waitForManualWiFi(_ client: CameraClient, ssid: String) async throws {
+        if !wifiPassword.isEmpty {
+            UIPasteboard.general.string = wifiPassword
+        }
+        needsManualWiFi = true
+        connectStatus = "À espera que te ligues à rede \(ssid)…"
+        defer { needsManualWiFi = false }
+        if try await client.waitUntilReachable(seconds: 300) { return }
+        throw ConnectError("Passaram 5 minutos sem ligação à câmara. Liga-te à rede \(ssid) e tenta de novo.")
+    }
+
+    /// Abre as Definições do Wi-Fi (ou, se o iOS não deixar, as Definições).
+    func openWiFiSettings() {
+        Task {
+            if let wifi = URL(string: "App-Prefs:WIFI"), await UIApplication.shared.open(wifi) { return }
+            if let settings = URL(string: UIApplication.openSettingsURLString) {
+                _ = await UIApplication.shared.open(settings)
             }
         }
     }

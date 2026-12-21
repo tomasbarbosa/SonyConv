@@ -68,18 +68,28 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build | tail -n 40
           exit ${PIPESTATUS[0]}
-      - name: Criar SonyConv.ipa (sem assinatura)
+      - name: Criar os .ipa
         run: |
-          rm -rf Payload SonyConv.ipa
+          rm -rf Payload ipa && mkdir -p ipa
+          # 1) SonyConv.ipa: com a permissão de ligar ao Wi-Fi sozinha (assinatura ad-hoc com entitlements;
+          #    o Sideloadly volta a assinar com o teu Apple ID e mantém a permissão, se a conta a permitir).
           mkdir Payload
           cp -R build/Release-iphoneos/SonyConv.app Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload SonyConv.ipa
-          unzip -l SonyConv.ipa | tail -n 5
-          ls -lh SonyConv.ipa
+          codesign --force --sign - --timestamp=none --entitlements ios/SonyConv.entitlements Payload/SonyConv.app
+          codesign -d --entitlements - Payload/SonyConv.app
+          ditto -c -k --sequesterRsrc --keepParent Payload ipa/SonyConv.ipa
+          rm -rf Payload
+          # 2) SonyConv-sem-wifi-automatico.ipa: sem permissões especiais (instala com qualquer conta).
+          mkdir Payload
+          cp -R build/Release-iphoneos/SonyConv.app Payload/
+          codesign --remove-signature Payload/SonyConv.app || true
+          ditto -c -k --sequesterRsrc --keepParent Payload ipa/SonyConv-sem-wifi-automatico.ipa
+          rm -rf Payload
+          ls -lh ipa
       - name: Guardar o .ipa
         uses: actions/upload-artifact@v4
         with:
           name: SonyConv-ipa
-          path: SonyConv.ipa
+          path: ipa/*.ipa
           if-no-files-found: error
           retention-days: 90
