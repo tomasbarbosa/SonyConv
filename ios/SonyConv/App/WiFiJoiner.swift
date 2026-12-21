@@ -25,12 +25,12 @@ enum WiFiJoiner {
             return .joined
         } catch let error as NSError where error.domain == NEHotspotConfigurationErrorDomain {
             switch error.code {
-            case NEHotspotConfigurationError.Code.alreadyAssociated.rawValue:
+            case NEHotspotConfigurationError.alreadyAssociated.rawValue:
                 return .alreadyConnected
-            case NEHotspotConfigurationError.Code.userDenied.rawValue:
+            case NEHotspotConfigurationError.userDenied.rawValue:
                 return .denied
-            case NEHotspotConfigurationError.Code.invalidWPAPassphrase.rawValue,
-                 NEHotspotConfigurationError.Code.invalidWEPPassphrase.rawValue:
+            case NEHotspotConfigurationError.invalidWPAPassphrase.rawValue,
+                 NEHotspotConfigurationError.invalidWEPPassphrase.rawValue:
                 return .invalidPassword
             default:
                 return .unavailable(error.localizedDescription)
