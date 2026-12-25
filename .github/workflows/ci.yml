@@ -145,7 +145,16 @@ jobs:
       - name: Percurso completo contra o simulador da câmara
         run: |
           python3 -m venv /tmp/venv && /tmp/venv/bin/pip -q install pillow
+          # Só no simulador: responde "Permitir acesso total" ao pedido das fotografias.
+          # O "simctl privacy grant" não marca a versão da permissão e o iOS volta a perguntar.
+          xcrun simctl terminate "$UDID" com.tomasbarbosa.sonyconv || true
           xcrun simctl privacy "$UDID" grant photos com.tomasbarbosa.sonyconv
+          xcrun simctl shutdown "$UDID"
+          TCC="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/TCC/TCC.db"
+          sqlite3 "$TCC" "update access set auth_value=2, auth_version=2 where client='com.tomasbarbosa.sonyconv' and service like 'kTCCServicePhotos%'"
+          sqlite3 "$TCC" "select service, client, auth_value, auth_version from access where client='com.tomasbarbosa.sonyconv'"
+          xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3
           shot() {
             local name=$1 wait=$2; shift 2
             xcrun simctl launch --terminate-running-process "$UDID" com.tomasbarbosa.sonyconv \
@@ -169,8 +178,9 @@ jobs:
 
           /tmp/venv/bin/python tools/mock_camera.py --port 64321 --photos 3 --dir /tmp/originals > mock.log 2>&1 & PHOTOS=$!
           ready mock.log
-          shot "8-novas-dados" 15 -preview 0 -cover 2
+          shot "8-novas-dados" 15 -preview 1 -cover 2
           shot "9-importar-novas" 30 -autoImport YES
+          shot "10-tudo-importado" 12
           kill $PHOTOS
           MEDIA="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Media"
           sqlite3 "$MEDIA/PhotoData/Photos.sqlite" "select ZTITLE, ZCACHEDCOUNT from ZGENERICALBUM where ZTITLE='A6000'" | tee album.txt
