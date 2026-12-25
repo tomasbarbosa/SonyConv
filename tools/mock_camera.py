@@ -76,7 +76,7 @@ def make_exif():
     exif = Image.Exif()
     exif[0x010F] = "SONY"
     exif[0x0110] = "ILCE-6000"
-    ifd = exif.get_ifd(0x8769)
+    ifd = {}
     ifd[0x829A] = IFDRational(1, 250)
     ifd[0x829D] = IFDRational(28, 10)
     ifd[0x8827] = 400
@@ -84,6 +84,7 @@ def make_exif():
     ifd[0x9204] = IFDRational(-7, 10)
     ifd[0x920A] = IFDRational(350, 10)
     ifd[0xA434] = "E 35mm F1.8 OSS"
+    exif[0x8769] = ifd  # funciona também nas versões antigas do Pillow
     return exif
 
 

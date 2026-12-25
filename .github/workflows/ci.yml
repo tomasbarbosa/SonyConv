@@ -67,16 +67,16 @@ jobs:
         run: |
           xcodebuild -project ios/SonyConv.xcodeproj -target SonyConv \
             -sdk iphonesimulator -configuration Debug \
-            CODE_SIGNING_ALLOWED=NO build | tail -n 40
-          exit ${PIPESTATUS[0]}
+            CODE_SIGNING_ALLOWED=NO build | tee build.log | tail -n 40
+          CODE=${PIPESTATUS[0]}; grep -E 'error:' build.log | sort -u || true; exit $CODE
       - name: Compilar para iPhone (sem assinatura)
         run: |
           xcodebuild -project ios/SonyConv.xcodeproj -target SonyConv \
             -sdk iphoneos -configuration Release \
             SYMROOT="$PWD/build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tail -n 40
-          exit ${PIPESTATUS[0]}
+            build | tee build.log | tail -n 40
+          CODE=${PIPESTATUS[0]}; grep -E 'error:' build.log | sort -u || true; exit $CODE
       - name: Criar os .ipa
         run: |
           rm -rf Payload ipa && mkdir -p ipa
@@ -108,8 +108,8 @@ jobs:
         run: |
           xcodebuild -project ios/SonyConv.xcodeproj -target SonyConv \
             -sdk iphonesimulator -configuration Debug \
-            SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO build | tail -n 5
-          exit ${PIPESTATUS[0]}
+            SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO build | tee build.log | tail -n 5
+          CODE=${PIPESTATUS[0]}; grep -E 'error:' build.log | sort -u || true; exit $CODE
       - name: Abrir o simulador
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c '

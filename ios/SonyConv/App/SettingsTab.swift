@@ -43,7 +43,7 @@ struct SettingsTab: View {
                     InfoRow(label: "Álbum na Galeria", value: PhotoLibrarySaver.albumName)
                     Button("Esquecer histórico") { confirmReset = true }
                         .buttonStyle(GlassButtonStyle(destructive: true))
-                    Text("O histórico marca as fotos que já passaste para o iPhone. Se o esqueceres, "Importar novas" volta a trazer tudo.")
+                    Text("O histórico marca as fotos que já passaste para o iPhone. Se o esqueceres, \"Importar novas\" volta a trazer tudo.")
                         .font(.caption)
                         .foregroundStyle(Palette.tertiary)
                 }
