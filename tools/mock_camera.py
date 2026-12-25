@@ -106,7 +106,8 @@ class Library:
                                "date": f"{day}T10:{n % 60:02d}:00", "n": n, "kind": "photo",
                                "size": len(orig)})
         # um vídeo MP4
-        video = b"\x00\x00\x00\x18ftypmp42" + os.urandom(300_000)
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock_video.mp4"), "rb") as f:
+            video = f.read()
         with open(os.path.join(directory, "MAH00001.MP4"), "wb") as f:
             f.write(video)
         self.files["/v/MAH00001.MP4"] = (video, "video/mp4")

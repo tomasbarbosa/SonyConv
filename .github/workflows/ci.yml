@@ -169,12 +169,12 @@ jobs:
           /tmp/venv/bin/python tools/mock_camera.py --remote-only --remote-port 61000 > remoto.log 2>&1 & REMOTE=$!
           ready remoto.log
           shot "6-disparador" 25 -autoShoot YES
-          kill $REMOTE; sleep 1
+          kill $REMOTE; wait $REMOTE 2>/dev/null || true
 
           /tmp/venv/bin/python tools/mock_camera.py --remote-only --remote-port 61000 --remote-2m > remoto2.log 2>&1 & REMOTE=$!
           ready remoto2.log
           shot "7-disparador-reduzida" 25 -autoShoot YES -cover 1
-          kill $REMOTE
+          kill $REMOTE; wait $REMOTE 2>/dev/null || true
 
           /tmp/venv/bin/python tools/mock_camera.py --port 64321 --photos 3 --dir /tmp/originals > mock.log 2>&1 & PHOTOS=$!
           ready mock.log
@@ -187,7 +187,7 @@ jobs:
           # 3 fotos + 1 vídeo: a foto do disparador é igual à DSC00001 e não pode ficar duplicada,
           # e a versão de 2 MP não pode ter sido guardada
           test "$(cat album.txt)" = "A6000|4" || echo "::error::álbum inesperado: $(cat album.txt)"
-          for f in /tmp/originals/*.JPG; do
+          for f in /tmp/originals/*; do
             sum=$(shasum -a 256 "$f" | cut -d' ' -f1)
             find "$MEDIA/DCIM" -type f -exec shasum -a 256 {} + | grep -q "$sum" && echo "idêntica: $(basename "$f")" || { echo "::error::$(basename "$f") não está igual na Galeria"; exit 1; }
           done

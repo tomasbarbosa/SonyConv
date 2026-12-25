@@ -21,7 +21,7 @@ struct TransfersTab: View {
                             .font(.subheadline)
                             .foregroundStyle(Palette.text)
                         if model.failedCount > 0 {
-                            Button("Tentar de novo as \(model.failedCount) com erro") { model.retryFailed() }
+                            Button("Tentar de novo (\(model.failedCount) com erro)") { model.retryFailed() }
                                 .buttonStyle(GlassButtonStyle())
                         }
                     }
