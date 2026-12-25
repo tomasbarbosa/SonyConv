@@ -7,6 +7,7 @@ struct PhotoPreview: View {
     @ObservedObject var model: CameraViewModel
     @Environment(\.cover) private var cover
     @Environment(\.dismiss) private var dismiss
+    @StateObject private var infoLoader = PhotoInfoLoader()
 
     private var currentID: Binding<String> {
         Binding(get: { model.previewID ?? model.media.first?.id ?? "" },
@@ -40,6 +41,7 @@ struct PhotoPreview: View {
                 if let current { infoCard(current) }
             }
         }
+        .task(id: model.previewID) { await infoLoader.load(current, demo: model.isDemo) }
     }
 
     private var topBar: some View {
@@ -76,6 +78,7 @@ struct PhotoPreview: View {
             Text(details(item))
                 .font(.footnote)
                 .foregroundStyle(Palette.secondary)
+            if item.kind == .photo { PhotoInfoRow(info: infoLoader.info, isLoading: infoLoader.isLoading) }
             Button {
                 model.toggle(item)
             } label: {
@@ -100,6 +103,52 @@ struct PhotoPreview: View {
         }
         parts.append("original")
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Abertura, velocidade, ISO e distância focal, lidos do EXIF do original.
+private struct PhotoInfoRow: View {
+    let info: PhotoInfo?
+    let isLoading: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 6) {
+                value("Abertura", info?.apertureText)
+                value("Velocidade", info?.shutterText)
+                value("ISO", info?.iso.map(String.init))
+                value("Focal", info?.focalText)
+                value("Exposição", info?.biasText)
+            }
+            Text(footer)
+                .font(.caption)
+                .foregroundStyle(Palette.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .animation(.easeOut(duration: 0.2), value: info)
+    }
+
+    private var footer: String {
+        guard let info else { return isLoading ? "A ler os dados da foto…" : "Sem dados EXIF" }
+        let parts = [info.lens, info.dateText].compactMap { $0 }
+        return parts.isEmpty ? " " : parts.joined(separator: " · ")
+    }
+
+    private func value(_ title: String, _ text: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Palette.secondary)
+            Text(text ?? "–")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Palette.text)
+                .monospacedDigit()
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -148,7 +197,7 @@ private struct PreviewPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.top, 56)
-        .padding(.bottom, 190)
+        .padding(.bottom, 260)
         .shadow(color: .black.opacity(0.45), radius: 30, y: 12)
         .animation(.easeOut(duration: 0.25), value: loader.image != nil)
         .task(id: item.id) { await loader.load(item.previewURL) }

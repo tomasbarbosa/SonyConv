@@ -6,7 +6,9 @@ struct CameraTab: View {
 
     var body: some View {
         Group {
-            if model.media.isEmpty {
+            if let remote = model.remote {
+                RemoteScreen(session: remote) { model.closeRemote() }
+            } else if model.media.isEmpty {
                 ConnectScreen(model: model)
             } else {
                 PhotosScreen(model: model)
@@ -98,6 +100,7 @@ struct PhotosScreen: View {
     @ObservedObject var model: CameraViewModel
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 3)
+    private var newCount: Int { model.newItems.count }
     private var allSelected: Bool { !model.media.isEmpty && model.selection.count == model.media.count }
 
     var body: some View {
@@ -111,7 +114,6 @@ struct PhotosScreen: View {
                         .buttonStyle(GlassButtonStyle(compact: true))
                         .disabled(model.phase == .importing)
                         Menu {
-                            Button("Selecionar as que ainda não importei") { model.selectNew() }
                             Button("Atualizar lista") { Task { await model.connect() } }
                             Button("Desligar da câmara", role: .destructive) { model.disconnect() }
                         } label: {
@@ -145,7 +147,8 @@ struct PhotosScreen: View {
     }
 
     private var subtitle: String {
-        "\(model.selection.count) de \(model.media.count) selecionadas"
+        if !model.selection.isEmpty { return "\(model.selection.count) de \(model.media.count) selecionadas" }
+        return newCount == 0 ? "Tudo importado" : "\(newCount) por importar"
     }
 }
 
@@ -243,7 +246,7 @@ struct ImportBar: View {
                 .buttonStyle(GlassButtonStyle())
             } else {
                 Button {
-                    model.startImport()
+                    if model.selection.isEmpty { model.importNew() } else { model.startImport() }
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "square.and.arrow.down")
@@ -251,7 +254,7 @@ struct ImportBar: View {
                     }
                 }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(model.selection.isEmpty || model.phase != .ready)
+                .disabled((model.selection.isEmpty && model.newItems.isEmpty) || model.phase != .ready)
             }
         }
         .padding(.horizontal, 24)
@@ -261,6 +264,8 @@ struct ImportBar: View {
 
     private var importTitle: String {
         let n = model.selection.count
-        return n == 0 ? "Seleciona fotos" : "Importar \(n) para a Galeria"
+        if n > 0 { return "Importar \(n) \(n == 1 ? "selecionada" : "selecionadas")" }
+        let new = model.newItems.count
+        return new == 0 ? "Sem fotos novas" : "Importar \(new) \(new == 1 ? "nova" : "novas")"
     }
 }

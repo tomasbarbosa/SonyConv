@@ -50,6 +50,17 @@ struct RootView: View {
         }
     }
 
+    /// Percurso completo contra o simulador da câmara (CI): ligar e depois disparar, importar ou abrir uma foto.
+    private func runAutomation(shoot: Bool, importNew: Bool, preview: Int?) async {
+        await model.connect()
+        if shoot, let remote = model.remote {
+            while remote.frame == nil, remote.lostConnection == nil { try? await Task.sleep(nanoseconds: 200_000_000) }
+            remote.shoot()
+        }
+        if importNew { model.importNew() }
+        if let preview, model.media.indices.contains(preview) { model.previewID = model.media[preview].id }
+    }
+
     /// Argumentos usados pelo CI para as capturas de ecrã
     /// (ex.: -tab transfers -demo YES -demoSelect 3 -demoTransfers YES -preview 1 -cover 1).
     private func applyLaunchArguments() {
@@ -64,6 +75,10 @@ struct RootView: View {
             if let raw = defaults.string(forKey: "preview"), let index = Int(raw), model.media.indices.contains(index) {
                 model.previewID = model.media[index].id
             }
+        }
+        if defaults.bool(forKey: "autoConnect") {
+            Task { await runAutomation(shoot: defaults.bool(forKey: "autoShoot"), importNew: defaults.bool(forKey: "autoImport"),
+                                       preview: defaults.string(forKey: "preview").flatMap(Int.init)) }
         }
         if let raw = defaults.string(forKey: "tab"), let tab = AppTab(rawValue: raw) {
             model.tab = tab

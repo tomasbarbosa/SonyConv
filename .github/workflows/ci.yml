@@ -21,6 +21,15 @@ jobs:
           cat /tmp/mock.log
       - name: Testes do núcleo
         run: SONYCONV_MOCK_URL=http://127.0.0.1:64321/DmsRmtDesc.xml SONYCONV_MOCK_SSDP_PORT=19000 swift test
+      - name: Testes do disparador (só o controlo remoto ligado)
+        run: |
+          pkill -f mock_camera.py; sleep 1
+          python3 tools/mock_camera.py --remote-only --remote-port 61000 > /tmp/remote.log 2>&1 &
+          for i in $(seq 1 30); do grep -q "Simulador pronto" /tmp/remote.log && break; sleep 1; done
+          SONYCONV_MOCK_REMOTE_ONLY=1 SONYCONV_MOCK_REMOTE_URL=http://127.0.0.1:61000/scalarwebapi_dd.xml \
+            swift test --filter RemoteTests
+          python3 tools/mock_camera.py --port 64321 --photos 3 --dir /tmp/originals > /tmp/mock.log 2>&1 &
+          for i in $(seq 1 30); do grep -q "Simulador pronto" /tmp/mock.log && break; sleep 1; done
       - name: CLI transfere originais idênticos (sha256)
         run: |
           swift run sonyconv-cli http://127.0.0.1:64321/DmsRmtDesc.xml /tmp/cli-out
@@ -133,7 +142,48 @@ jobs:
           shot "3-preview" 5 -demo YES -demoSelect 3 -tab camera -preview 1 -cover 1
           shot "4-transferencias" 4 -demo YES -demoTransfers YES -tab transfers
           shot "5-definicoes" 3 -tab settings -cover 1
+      - name: Percurso completo contra o simulador da câmara
+        run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip -q install pillow
+          xcrun simctl privacy "$UDID" grant photos com.tomasbarbosa.sonyconv
+          shot() {
+            local name=$1 wait=$2; shift 2
+            xcrun simctl launch --terminate-running-process "$UDID" com.tomasbarbosa.sonyconv \
+              -autoConnect YES -sonyconv.cameraAddress http://127.0.0.1:64321/DmsRmtDesc.xml "$@" > /dev/null
+            sleep "$wait"
+            xcrun simctl io "$UDID" screenshot "shots/$name.png" > /dev/null 2>&1
+            sips -Z 1100 -s format jpeg -s formatOptions 62 "shots/$name.png" --out "shots/$name.jpg" > /dev/null
+            echo "SHOT-BEGIN $name"; base64 -b 120 -i "shots/$name.jpg"; echo "SHOT-END $name"
+          }
+          ready() { for i in $(seq 1 60); do grep -q "Simulador pronto" "$1" && return; sleep 1; done; cat "$1"; exit 1; }
+
+          /tmp/venv/bin/python tools/mock_camera.py --remote-only --remote-port 61000 > remoto.log 2>&1 & REMOTE=$!
+          ready remoto.log
+          shot "6-disparador" 25 -autoShoot YES
+          kill $REMOTE; sleep 1
+
+          /tmp/venv/bin/python tools/mock_camera.py --remote-only --remote-port 61000 --remote-2m > remoto2.log 2>&1 & REMOTE=$!
+          ready remoto2.log
+          shot "7-disparador-reduzida" 25 -autoShoot YES -cover 1
+          kill $REMOTE
+
+          /tmp/venv/bin/python tools/mock_camera.py --port 64321 --photos 3 --dir /tmp/originals > mock.log 2>&1 & PHOTOS=$!
+          ready mock.log
+          shot "8-novas-dados" 15 -preview 0 -cover 2
+          shot "9-importar-novas" 30 -autoImport YES
+          kill $PHOTOS
+          MEDIA="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Media"
+          sqlite3 "$MEDIA/PhotoData/Photos.sqlite" "select ZTITLE, ZCACHEDCOUNT from ZGENERICALBUM where ZTITLE='A6000'" | tee album.txt
+          # 3 fotos + 1 vídeo: a foto do disparador é igual à DSC00001 e não pode ficar duplicada,
+          # e a versão de 2 MP não pode ter sido guardada
+          test "$(cat album.txt)" = "A6000|4" || echo "::error::álbum inesperado: $(cat album.txt)"
+          for f in /tmp/originals/*.JPG; do
+            sum=$(shasum -a 256 "$f" | cut -d' ' -f1)
+            find "$MEDIA/DCIM" -type f -exec shasum -a 256 {} + | grep -q "$sum" && echo "idêntica: $(basename "$f")" || { echo "::error::$(basename "$f") não está igual na Galeria"; exit 1; }
+          done
+          test "$(cat album.txt)" = "A6000|4"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: capturas
           path: shots/*.png

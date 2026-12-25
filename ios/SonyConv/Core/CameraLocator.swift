@@ -83,6 +83,7 @@ public enum SSDP {
 
         let targets = ["urn:schemas-upnp-org:service:ContentDirectory:1",
                        "urn:schemas-upnp-org:device:MediaServer:1",
+                       "urn:schemas-sony-com:service:ScalarWebAPI:1",
                        "ssdp:all"]
         for st in targets {
             let message = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: \(st)\r\n\r\n"
@@ -116,8 +117,8 @@ public enum SSDP {
 public enum LocateResult: Equatable, Sendable {
     /// Encontrada: endereço da descrição UPnP do servidor de fotos.
     case found(URL)
-    /// A câmara responde, mas está no modo "Controlar c/ Smartphone" (sem acesso às fotos).
-    case remoteControlMode
+    /// A câmara está no controlo remoto (Smart Remote): endereço da descrição desse serviço.
+    case remoteControl(URL)
     /// Nada respondeu.
     case notFound(Diagnosis)
 }
@@ -167,6 +168,8 @@ public struct CameraLocator: Sendable {
 
     enum Probe: Sendable {
         case ok
+        /// Respondeu, mas é o serviço de controlo remoto e não o das fotos.
+        case remote
         case failed(String, localNetworkBlocked: Bool)
     }
 
@@ -178,13 +181,20 @@ public struct CameraLocator: Sendable {
         return ns.domain == NSURLErrorDomain && ns.code == NSURLErrorNotConnectedToInternet
     }
 
+    static func isRemoteDescription(_ data: Data) -> Bool {
+        let text = String(decoding: data, as: UTF8.self)
+        return text.contains("X_ScalarWebAPI_Service") && !text.contains(":service:ContentDirectory:")
+    }
+
     static func probe(_ url: URL, timeout: TimeInterval, session: URLSession) async -> Probe {
         var request = URLRequest(url: url)
         request.timeoutInterval = timeout
         request.cachePolicy = .reloadIgnoringLocalCacheData
         do {
-            let (_, response) = try await session.data(for: request)
-            if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) { return .ok }
+            let (data, response) = try await session.data(for: request)
+            if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
+                return isRemoteDescription(data) ? .remote : .ok
+            }
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             return .failed("HTTP \(code) em \(url.absoluteString)", localNetworkBlocked: false)
         } catch {
@@ -236,10 +246,15 @@ public struct CameraLocator: Sendable {
             if case .ok = r { return .found(candidates[i]) }
         }
 
-        // 3) A câmara responde no modo de controlo remoto?
+        // 3) A câmara está no modo de controlo remoto?
+        for (i, r) in results {
+            if case .remote = r { return .remoteControl(candidates[i]) }
+        }
         for h in hosts {
-            guard let url = URL(string: "http://\(h):61000/scalarwebapi_dd.xml") else { continue }
-            if case .ok = await CameraLocator.probe(url, timeout: 2, session: session) { return .remoteControlMode }
+            for port in [61000, 64321] {
+                guard let url = URL(string: "http://\(h):\(port)/scalarwebapi_dd.xml") else { continue }
+                if case .remote = await CameraLocator.probe(url, timeout: 2, session: session) { return .remoteControl(url) }
+            }
         }
 
         var lastError: String?

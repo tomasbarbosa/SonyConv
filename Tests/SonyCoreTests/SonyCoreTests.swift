@@ -1,3 +1,6 @@
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import XCTest
 @testable import SonyCore
 
@@ -222,5 +225,116 @@ final class LocatorTests: XCTestCase {
         let client = CameraClient(descriptionURL: url)
         let media = try await client.listMedia(try await client.discover())
         XCTAssertFalse(media.isEmpty)
+    }
+}
+
+final class ExifTests: XCTestCase {
+    func testReadsPartialOriginalFromMock() async throws {
+        guard let address = ProcessInfo.processInfo.environment["SONYCONV_MOCK_URL"] else {
+            throw XCTSkip("Define SONYCONV_MOCK_URL para correr contra o simulador")
+        }
+        let client = try CameraClient(address: address)
+        let media = try await client.listMedia(try await client.discover())
+        let photo = try XCTUnwrap(media.first { $0.kind == .photo })
+        let (data, _) = try await URLSession.shared.data(from: photo.original.url)
+        let info = try XCTUnwrap(ExifReader.read(data.prefix(ExifReader.headerLength)))
+        XCTAssertEqual(info.camera, "ILCE-6000")
+        XCTAssertEqual(info.lens, "E 35mm F1.8 OSS")
+        XCTAssertEqual(info.exposureText, "f/2,8 · 1/250 s · ISO 400")
+        XCTAssertEqual(info.focalText, "35 mm")
+        XCTAssertEqual(info.biasText, "−0,7 EV")
+        XCTAssertEqual(info.dateText, "24/12/2026 18:30")
+        XCTAssertEqual(info.pixelWidth, 6000)
+        XCTAssertEqual(info.pixelHeight, 4000)
+
+        // Ficheiros cortados em qualquer ponto ou estragados não podem rebentar a app.
+        let head = data.prefix(700)
+        for n in 0..<head.count { _ = ExifReader.read(head.prefix(n)) }
+        for n in 0..<head.count {
+            var broken = Data(head)
+            broken[n] = 0xFF
+            _ = ExifReader.read(broken)
+        }
+    }
+
+    func testFormatting() {
+        XCTAssertEqual(PhotoInfo(exposureTime: 1.0 / 3).shutterText, "0,3 s")
+        XCTAssertEqual(PhotoInfo(exposureTime: 30).shutterText, "30 s")
+        XCTAssertEqual(PhotoInfo(exposureTime: 1.0 / 4000).shutterText, "1/4000 s")
+        XCTAssertEqual(PhotoInfo(aperture: 8).apertureText, "f/8")
+        XCTAssertEqual(PhotoInfo(exposureBias: 0).biasText, "0 EV")
+        XCTAssertNil(PhotoInfo().exposureText)
+        XCTAssertNil(ExifReader.read(Data("nada".utf8)))
+    }
+}
+
+final class RemoteTests: XCTestCase {
+    private func packet(_ payload: [UInt8], type: UInt8 = 1, padding: Int = 0) -> [UInt8] {
+        var b: [UInt8] = [0xFF, type, 0, 1, 0, 0, 0, 0, 0x24, 0x35, 0x68, 0x79]
+        b += [UInt8(payload.count >> 16), UInt8(payload.count >> 8 & 255), UInt8(payload.count & 255), UInt8(padding)]
+        return b + [UInt8](repeating: 0, count: 120) + payload + [UInt8](repeating: 0, count: padding)
+    }
+
+    func testLiveviewParser() {
+        let a = [UInt8](repeating: 7, count: 900), b = [UInt8](repeating: 9, count: 333)
+        // lixo no início, um pacote de informação (tipo 2) no meio e enchimento
+        let stream = [0xFF, 0x01, 0x33] + packet(a, padding: 5) + packet([1, 2, 3], type: 2) + packet(b)
+        for chunk in [1, 7, 136, 5000] {
+            var parser = LiveviewParser()
+            var frames: [Data] = []
+            var i = 0
+            while i < stream.count {
+                frames += parser.feed(Data(stream[i..<min(i + chunk, stream.count)]))
+                i += chunk
+            }
+            XCTAssertEqual(frames, [Data(a), Data(b)], "blocos de \(chunk)")
+        }
+    }
+
+    func testAPIErrors() {
+        XCTAssertThrowsError(try RemoteCamera.parseResult(Data(#"{"error":[40400,"Shooting Fail"],"id":1}"#.utf8))) {
+            XCTAssertEqual($0 as? RemoteError, .api(code: 40400, message: "Shooting Fail"))
+        }
+        XCTAssertThrowsError(try RemoteCamera.parseResult(Data("<html>".utf8)))
+    }
+
+    func testRemoteAgainstMock() async throws {
+        guard let address = ProcessInfo.processInfo.environment["SONYCONV_MOCK_REMOTE_URL"],
+              let url = URL(string: address) else {
+            throw XCTSkip("Define SONYCONV_MOCK_REMOTE_URL para correr contra o simulador")
+        }
+        // Mesmo que o endereço configurado seja o do controlo remoto, não é confundido com o das fotos.
+        let located = await CameraLocator(configuredURL: url, ssdpPort: 9, timeout: 2).locate()
+        if ProcessInfo.processInfo.environment["SONYCONV_MOCK_REMOTE_ONLY"] != nil {
+            XCTAssertEqual(located, .remoteControl(url))
+        }
+        let camera = try await RemoteCamera.connect(descriptionURL: url)
+        try await camera.prepare()
+        var count = 0
+        for try await jpeg in LiveviewStream.frames(from: try await camera.startLiveview()) {
+            XCTAssertNotNil(ExifReader.read(jpeg))
+            count += 1
+            if count == 5 { break }
+        }
+        XCTAssertEqual(count, 5)
+
+        let photo = try await camera.takePicture()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sonyconv-remote-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let info = ExifReader.read(try Data(contentsOf: try await camera.download(photo, to: dir)))
+        XCTAssertEqual(info?.iso, 400)
+        XCTAssertTrue(RemoteCamera.isFullSize(info))
+        await camera.shutdown()
+    }
+}
+
+final class HistoryDigestTests: XCTestCase {
+    func testDigestDoesNotCountAsImported() {
+        let defaults = UserDefaults(suiteName: "sonyconv-\(UUID().uuidString)")!
+        let history = ImportHistory(defaults: defaults)
+        history.markSaved(digest: "abc")
+        XCTAssertTrue(history.contains(digest: "abc"))
+        XCTAssertFalse(history.contains(digest: "abd"))
+        XCTAssertEqual(history.count, 0)
     }
 }

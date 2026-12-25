@@ -13,6 +13,8 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>O SonyConv precisa de aceder à rede local para comunicar com a câmara Sony através do Wi-Fi dela.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>O SonyConv cria o álbum A6000 e guarda lá as fotos e vídeos originais da câmara. Para isso o iOS exige acesso total.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>O SonyConv guarda na tua Galeria as fotos e vídeos originais transferidos da câmara.</string>
 </dict>

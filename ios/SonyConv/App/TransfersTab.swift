@@ -135,7 +135,7 @@ struct TransferRow: View {
         switch state {
         case .queued?: return "Na fila"
         case .downloading?: return "A transferir o original…"
-        case .saved?: return "Guardada na Galeria"
+        case .saved?: return "Guardada"
         case .failed(let message)?: return message
         case nil: return "Cancelado"
         }

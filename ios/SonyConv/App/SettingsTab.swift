@@ -17,6 +17,9 @@ struct SettingsTab: View {
                     Step(number: 1, text: "Na câmara: MENU → Sem fios → Enviar p/ Smartphone → Selec. no Smartphone.")
                     Step(number: 2, text: "No iPhone: Definições → Wi-Fi → rede DIRECT-…:ILCE-6000 (a palavra-passe aparece na câmara).")
                     Step(number: 3, text: "Volta à app e carrega em Ligar à câmara. Se o iOS pedir acesso à rede local, escolhe Permitir.")
+                    Text("Para usar o iPhone como disparador, no passo 1 escolhe antes MENU → Aplicação → Lista de aplicações → Smart Remote. A app reconhece o modo sozinha.")
+                        .font(.caption)
+                        .foregroundStyle(Palette.secondary)
                     Button("Abrir Wi-Fi") { model.openWiFiSettings() }
                         .buttonStyle(GlassButtonStyle())
                 }
@@ -37,9 +40,10 @@ struct SettingsTab: View {
                 GlassCard {
                     SectionLabel(text: "Importação")
                     InfoRow(label: "Ficheiros já importados", value: "\(model.importedCount)")
+                    InfoRow(label: "Álbum na Galeria", value: PhotoLibrarySaver.albumName)
                     Button("Esquecer histórico") { confirmReset = true }
                         .buttonStyle(GlassButtonStyle(destructive: true))
-                    Text("O histórico só serve para marcar as fotos que já passaste para o iPhone.")
+                    Text("O histórico marca as fotos que já passaste para o iPhone. Se o esqueceres, "Importar novas" volta a trazer tudo.")
                         .font(.caption)
                         .foregroundStyle(Palette.tertiary)
                 }

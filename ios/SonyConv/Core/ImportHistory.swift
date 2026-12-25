@@ -24,6 +24,21 @@ public final class ImportHistory: @unchecked Sendable {
         defaults.set(Array(keys), forKey: key)
     }
 
+    /// Impressão digital (SHA-256) das fotos guardadas logo ao disparar: a câmara dá-lhes outro nome,
+    /// por isso só o conteúdo permite não as duplicar numa importação posterior.
+    public func contains(digest: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return keys.contains(Self.digestPrefix + digest)
+    }
+
+    public func markSaved(digest: String) {
+        lock.lock(); defer { lock.unlock() }
+        keys.insert(Self.digestPrefix + digest)
+        defaults.set(Array(keys), forKey: key)
+    }
+
+    private static let digestPrefix = "sha256:"
+
     public func reset() {
         lock.lock(); defer { lock.unlock() }
         keys.removeAll()
@@ -32,6 +47,6 @@ public final class ImportHistory: @unchecked Sendable {
 
     public var count: Int {
         lock.lock(); defer { lock.unlock() }
-        return keys.count
+        return keys.filter { !$0.hasPrefix(Self.digestPrefix) }.count
     }
 }

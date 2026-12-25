@@ -40,7 +40,7 @@ O SonyConv:
 
 ### A app
 - **Câmara:** cinco capas desenhadas com caracteres, sempre a mexer: a sala vermelha e o rosto azul do AlbumBG, *Flower Boy* (Tyler, the Creator), *The New Abnormal* (The Strokes, de "Selfless") e *Alfredo 2* (Freddie Gibbs & The Alchemist, de "1995"). De 5 em 5 segundos os caracteres baralham-se e formam a capa seguinte, o nome da câmara e o botão **Ligar à câmara**. Depois de ligar aparecem as fotos, todas por selecionar.
-  - **Toca numa foto** para a ver em grande (desliza para as outras e carrega em **Selecionar**).
+  - **Toca numa foto** para a ver em grande (desliza para as outras e carrega em **Selecionar**), com a abertura, velocidade, ISO, distância focal, compensação e lente lidas dos metadados EXIF.
   - **Toca no círculo** do canto para a selecionar logo na grelha, ou usa **Todas** / **Nenhuma**.
 - **Transferências:** o progresso e o estado de cada ficheiro (na fila, a transferir, na Galeria, erro). Os ficheiros com erro podem ser repetidos.
 - **Definições:** como ligar, o endereço da câmara, o histórico e uma **demonstração** com fotos de exemplo (não grava nada na Galeria).
@@ -52,7 +52,14 @@ O fundo da página Câmara é gerado a partir de `tools/capas_src.html` com `pyt
 1. Na câmara: **MENU → Sem fios → Enviar p/ Smartphone → Selec. no Smartphone**.
 2. No iPhone: **Definições → Wi-Fi** e escolhe a rede `DIRECT-…:ILCE-6000` (a palavra-passe aparece no ecrã da câmara).
 3. Volta à app e carrega em **Ligar à câmara**. Na primeira vez o iOS pede acesso à **rede local**: carrega em **Permitir**.
-4. Escolhe as fotos e carrega em **Importar N para a Galeria**.
+4. Carrega em **Importar N novas** para passar tudo o que ainda não tens, ou seleciona fotos e carrega em **Importar N selecionadas**.
+
+Tudo o que a app guarda vai para o álbum **A6000** da app Fotos. Para isso o iOS pede **acesso total** às fotografias. Com acesso limitado, as fotos ficam na Galeria, mas fora do álbum.
+
+### Disparador
+1. Na câmara: **MENU → Aplicação → Lista de aplicações → Smart Remote** (em inglês, *Smart Remote Embedded*).
+2. Liga o iPhone ao Wi-Fi da câmara e carrega em **Ligar à câmara**. A app reconhece o modo e abre a imagem ao vivo.
+3. Carrega no botão para fotografar. Se a câmara enviar a foto original, ela é guardada logo no álbum **A6000**. Se só enviar a versão reduzida (2 MP), a app não a guarda: importa a original mais tarde em *Enviar p/ Smartphone*.
 
 Se a câmara não for encontrada, a app explica porquê (rede errada, permissão de rede local, modo da câmara) e mostra o botão **Abrir Wi-Fi**.
 
@@ -87,6 +94,8 @@ O `tools/mock_camera.py` simula a A6000: tem as mesmas rotas UPnP, as respostas 
 pip install pillow
 python3 tools/mock_camera.py --port 64321 --dir /tmp/originais
 ```
+
+Para simular o disparador: `python3 tools/mock_camera.py --remote-only --remote-port 61000` (junta `--remote-2m` para enviar só a versão reduzida).
 
 Depois:
 

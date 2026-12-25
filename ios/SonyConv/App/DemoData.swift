@@ -2,6 +2,13 @@ import UIKit
 
 /// Fotos de exemplo para o modo demonstração (recortes das capas do AlbumBG).
 enum DemoData {
+    /// Dados de exemplo, só para a demonstração.
+    static func photoInfo(for item: CameraMedia) -> PhotoInfo {
+        let day = (item.date ?? "").prefix(10).replacingOccurrences(of: "-", with: ":")
+        return PhotoInfo(camera: "ILCE-6000", lens: "E 35mm F1.8 OSS", aperture: 2.8, exposureTime: 1.0 / 250,
+                         iso: 400, focalLength: 35, exposureBias: 0.3, dateTaken: "\(day) 18:30:00")
+    }
+
     static func makeMedia() -> [CameraMedia] {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("SonyConvDemo", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

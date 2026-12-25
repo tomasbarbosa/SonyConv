@@ -14,11 +14,14 @@ import argparse
 import hashlib
 import html
 import io
+import json
 import os
 import re
 import socket
+import struct
 import sys
 import threading
+import time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 PAGE_LIMIT = 2  # a câmara real também devolve resultados por páginas
@@ -53,7 +56,7 @@ DESCRIPTION = """<?xml version="1.0"?>
 """
 
 
-def make_jpeg(width, height, seed, quality=90):
+def make_jpeg(width, height, seed, quality=90, exif=False):
     from PIL import Image, ImageDraw  # pip install pillow
 
     img = Image.new("RGB", (width, height), ((seed * 70) % 256, (seed * 130) % 256, (seed * 40 + 90) % 256))
@@ -62,8 +65,26 @@ def make_jpeg(width, height, seed, quality=90):
         d.line([(i, 0), (width - i, height)], fill=(255, 255, 255), width=max(1, width // 300))
     d.text((width // 20, height // 20), f"SonyConv mock {seed}", fill=(0, 0, 0))
     buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=quality)
+    img.save(buf, "JPEG", quality=quality, **({"exif": make_exif()} if exif else {}))
     return buf.getvalue()
+
+
+def make_exif():
+    from PIL import Image
+    from PIL.TiffImagePlugin import IFDRational
+
+    exif = Image.Exif()
+    exif[0x010F] = "SONY"
+    exif[0x0110] = "ILCE-6000"
+    ifd = exif.get_ifd(0x8769)
+    ifd[0x829A] = IFDRational(1, 250)
+    ifd[0x829D] = IFDRational(28, 10)
+    ifd[0x8827] = 400
+    ifd[0x9003] = "2026:12:24 18:30:05"
+    ifd[0x9204] = IFDRational(-7, 10)
+    ifd[0x920A] = IFDRational(350, 10)
+    ifd[0xA434] = "E 35mm F1.8 OSS"
+    return exif
 
 
 class Library:
@@ -73,7 +94,7 @@ class Library:
         self.items = []
         for n in range(1, count + 1):
             name = f"DSC{n:05d}.JPG"
-            orig = make_jpeg(6000, 4000, n)
+            orig = make_jpeg(6000, 4000, n, exif=True)
             with open(os.path.join(directory, name), "wb") as f:
                 f.write(orig)
             day = "2026-12-%02d" % (10 + n % 3)
@@ -191,6 +212,124 @@ def make_handler(lib):
     return Handler
 
 
+REMOTE_DESCRIPTION = """<?xml version="1.0"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0">
+  <device>
+    <deviceType>urn:schemas-upnp-org:device:Basic:1</deviceType>
+    <friendlyName>ILCE-6000 (simulador)</friendlyName>
+    <av:X_ScalarWebAPI_DeviceInfo xmlns:av="urn:schemas-sony-com:av">
+      <av:X_ScalarWebAPI_Version>1.0</av:X_ScalarWebAPI_Version>
+      <av:X_ScalarWebAPI_ServiceList>
+        <av:X_ScalarWebAPI_Service>
+          <av:X_ScalarWebAPI_ServiceType>guide</av:X_ScalarWebAPI_ServiceType>
+          <av:X_ScalarWebAPI_ActionList_URL>{base}/sony</av:X_ScalarWebAPI_ActionList_URL>
+        </av:X_ScalarWebAPI_Service>
+        <av:X_ScalarWebAPI_Service>
+          <av:X_ScalarWebAPI_ServiceType>camera</av:X_ScalarWebAPI_ServiceType>
+          <av:X_ScalarWebAPI_ActionList_URL>{base}/sony</av:X_ScalarWebAPI_ActionList_URL>
+        </av:X_ScalarWebAPI_Service>
+      </av:X_ScalarWebAPI_ServiceList>
+    </av:X_ScalarWebAPI_DeviceInfo>
+  </device>
+</root>
+"""
+
+
+def liveview_packet(jpeg, sequence, padding=3):
+    common = struct.pack(">BBHI", 0xFF, 0x01, sequence & 0xFFFF, (sequence * 100) & 0xFFFFFFFF)
+    header = b"\x24\x35\x68\x79" + len(jpeg).to_bytes(3, "big") + bytes([padding]) + bytes(120)
+    return common + header + jpeg + bytes(padding)
+
+
+def make_remote_handler(supports_original):
+    """Controlo remoto (Camera Remote API): startRecMode, imagem ao vivo e disparo."""
+    state = {"ready": False, "size": "2M", "capturing": False, "shots": 0}
+    frames = [make_jpeg(640, 424, i, 70) for i in range(1, 9)]
+    photos = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, fmt, *args):
+            sys.stderr.write("[remoto] " + fmt % args + "\n")
+
+        def send(self, code, body, ctype):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def base(self):
+            return "http://" + self.headers.get("Host", "127.0.0.1")
+
+        def do_GET(self):
+            if self.path == "/scalarwebapi_dd.xml":
+                return self.send(200, REMOTE_DESCRIPTION.format(base=self.base()).encode(), "text/xml")
+            if self.path in photos:
+                return self.send(200, photos[self.path], "image/jpeg")
+            if self.path == "/liveview":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                n = 0
+                try:
+                    while True:
+                        self.wfile.write(liveview_packet(frames[n % len(frames)], n))
+                        n += 1
+                        time.sleep(0.1)
+                except OSError:
+                    self.close_connection = True
+                    return
+            self.send(404, b"not found", "text/plain")
+
+        def do_POST(self):
+            request = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+            method, params = request["method"], request["params"]
+
+            def reply(**kw):
+                self.send(200, json.dumps({**kw, "id": request["id"]}).encode(), "application/json")
+
+            if self.path != "/sony/camera":
+                return self.send(404, b"not found", "text/plain")
+            apis = ["getAvailableApiList", "startRecMode", "stopRecMode"]
+            if state["ready"]:
+                apis += ["actTakePicture", "awaitTakePicture", "startLiveview", "stopLiveview"]
+                if supports_original:
+                    apis += ["setPostviewImageSize"]
+            if method == "getAvailableApiList":
+                return reply(result=[apis])
+            if method == "stopRecMode":
+                state["ready"] = False
+                return reply(result=[0])
+            if method == "startRecMode":
+                threading.Timer(0.7, lambda: state.update(ready=True)).start()
+                return reply(result=[0])
+            if method not in apis:
+                return reply(error=[12, "No Such Method"])
+            if method == "startLiveview":
+                return reply(result=[self.base() + "/liveview"])
+            if method == "setPostviewImageSize":
+                state["size"] = params[0]
+                return reply(result=[0])
+            if method == "actTakePicture":
+                state["capturing"] = True  # a 1.ª resposta diz que ainda está a fotografar
+                return reply(error=[40403, "Still Capturing Not Finished"])
+            if method == "awaitTakePicture":
+                if state["capturing"]:
+                    state["capturing"] = False
+                    return reply(error=[40403, "Still Capturing Not Finished"])
+                state["shots"] += 1
+                w, h = (6000, 4000) if state["size"] == "Original" else (1616, 1080)
+                path = f"/postview/pict{state['shots']}.JPG"
+                photos[path] = make_jpeg(w, h, state["shots"], exif=True)
+                return reply(result=[[self.base() + path]])
+            reply(result=[0])
+
+    return Handler
+
+
 def ssdp_responder(host, ssdp_port, http_port):
     """Responde a M-SEARCH (unicast) como a câmara: indica onde está a descrição UPnP."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -215,7 +354,17 @@ def main():
     ap.add_argument("--photos", type=int, default=5)
     ap.add_argument("--dir", default="mock_originals", help="onde guardar os originais gerados")
     ap.add_argument("--ssdp-port", type=int, default=0, help="porta UDP para responder a SSDP (0 = desligado; a câmara usa 1900)")
+    ap.add_argument("--remote-port", type=int, default=0,
+                    help="porta do controlo remoto (0 = desligado; a câmara usa 61000)")
+    ap.add_argument("--remote-2m", action="store_true", help="o controlo remoto só envia a versão de 2 MP")
+    ap.add_argument("--remote-only", action="store_true", help="só o controlo remoto, sem o servidor de fotos")
     args = ap.parse_args()
+    if args.remote_port:
+        remote = ThreadingHTTPServer((args.host, args.remote_port), make_remote_handler(not args.remote_2m))
+        if args.remote_only:
+            print("Simulador pronto (controlo remoto)", flush=True)
+            return remote.serve_forever()
+        threading.Thread(target=remote.serve_forever, daemon=True).start()
     lib = Library(args.photos, args.dir)
     for name in sorted(os.listdir(args.dir)):
         with open(os.path.join(args.dir, name), "rb") as f:

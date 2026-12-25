@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 import UIKit
@@ -61,6 +62,10 @@ final class CameraViewModel: ObservableObject {
     /// Modo demonstração: fotos de exemplo, sem câmara (para ver os designs).
     @Published private(set) var isDemo = false
 
+    /// Disparador aberto (câmara no Smart Remote); nil = modo das fotos.
+    @Published private(set) var remote: RemoteSession?
+    private var remoteWatcher: AnyCancellable?
+
     private let history = ImportHistory()
     private var client: CameraClient?
     private var importTask: Task<Void, Never>?
@@ -100,6 +105,10 @@ final class CameraViewModel: ObservableObject {
             connectStatus = "A procurar a câmara…"
             let result = await locateWithRetries(locator)
             try Task.checkCancellation()
+            if case .remoteControl(let url) = result {
+                try await openRemote(url)
+                return
+            }
             let url = try Self.resolve(result)
             if url != configured { address = url.absoluteString }
             let client = CameraClient(descriptionURL: url)
@@ -126,6 +135,40 @@ final class CameraViewModel: ObservableObject {
         }
     }
 
+    private func openRemote(_ url: URL) async throws {
+        connectStatus = "A preparar o disparador…"
+        let camera = try await RemoteCamera.connect(descriptionURL: url)
+        do {
+            try await camera.prepare()
+            try Task.checkCancellation()
+        } catch {
+            Task { await camera.shutdown() }
+            throw error
+        }
+        client = nil
+        media = []
+        selection = []
+        states = [:]
+        isDemo = false
+        phase = .idle
+        let session = RemoteSession(camera: camera, name: camera.endpoint.friendlyName ?? "Sony A6000", history: history)
+        remoteWatcher = session.$lostConnection.compactMap { $0 }.sink { [weak self] message in
+            // fora da atualização em curso do @Published
+            Task { @MainActor in
+                self?.closeRemote()
+                self?.errorMessage = "A ligação à câmara perdeu-se. \(message)"
+            }
+        }
+        remote = session
+        session.start()
+    }
+
+    func closeRemote() {
+        remoteWatcher = nil
+        remote?.stop()
+        remote = nil
+    }
+
     private struct ConnectError: LocalizedError {
         let errorDescription: String?
         var offersWiFiSettings = false
@@ -143,8 +186,8 @@ final class CameraViewModel: ObservableObject {
         switch result {
         case .found(let url):
             return url
-        case .remoteControlMode:
-            throw ConnectError("A câmara está no modo \"Controlar c/ Smartphone\", que não dá acesso às fotos. Na câmara escolhe MENU → Sem fios → \"Enviar p/ Smartphone\" → \"Selec. no Smartphone\" e tenta de novo.")
+        case .remoteControl(let url):
+            return url // tratado em connect()
         case .notFound(let diagnosis):
             throw ConnectError(diagnosis.message, offersWiFiSettings: !isOnCameraNetwork(diagnosis))
         }
@@ -203,7 +246,9 @@ final class CameraViewModel: ObservableObject {
     }
 
     func selectAll() { selection = Set(media.map(\.id)) }
-    func selectNew() { selection = Set(media.filter { !isImported($0) }.map(\.id)) }
+
+    /// O que ainda não foi importado para este iPhone.
+    var newItems: [CameraMedia] { media.filter { !isImported($0) } }
     func clearSelection() { selection = [] }
 
     func resetHistory() {
@@ -215,9 +260,16 @@ final class CameraViewModel: ObservableObject {
     // MARK: - Importação
 
     func startImport() {
-        guard phase == .ready else { return }
-        let items = media.filter { selection.contains($0.id) }
-        guard !items.isEmpty else { return }
+        startImport(media.filter { selection.contains($0.id) })
+    }
+
+    /// Botão "Importar N novas": tudo o que ainda não está no iPhone, sem precisar de selecionar.
+    func importNew() {
+        startImport(newItems)
+    }
+
+    private func startImport(_ items: [CameraMedia]) {
+        guard phase == .ready, !items.isEmpty else { return }
         enqueue(items)
         previewID = nil
         tab = .transfers
@@ -262,7 +314,8 @@ final class CameraViewModel: ObservableObject {
     }
 
     private func runImport(_ items: [CameraMedia], client: CameraClient) async {
-        guard await PhotoLibrarySaver.requestAccess() else {
+        let access = await PhotoLibrarySaver.requestAccess()
+        guard access != .denied else {
             for item in items where states[item.id] == .queued { states[item.id] = nil }
             errorMessage = "Sem acesso à galeria. Ativa em Definições → Privacidade → Fotografias → SonyConv."
             return
@@ -277,6 +330,8 @@ final class CameraViewModel: ObservableObject {
         let staging = FileManager.default.temporaryDirectory.appendingPathComponent("SonyConvImport", isDirectory: true)
         var saved = 0
         var failed = 0
+        var outsideAlbum = 0
+        var duplicates = 0
         var cancelled = false
 
         for item in items {
@@ -286,11 +341,17 @@ final class CameraViewModel: ObservableObject {
             do {
                 let file = try await downloadWithRetry(item, client: client, to: staging)
                 defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-                try await PhotoLibrarySaver.save(fileURL: file, kind: item.kind, filename: item.filename)
+                if item.kind == .photo, await alreadySavedByRemote(file) {
+                    duplicates += 1
+                } else {
+                    let inAlbum = try await PhotoLibrarySaver.save(fileURL: file, kind: item.kind,
+                                                                   filename: item.filename, access: access)
+                    if !inAlbum { outsideAlbum += 1 }
+                    saved += 1
+                }
                 history.markImported(item)
                 states[item.id] = .saved
                 selection.remove(item.id)
-                saved += 1
             } catch is CancellationError {
                 states[item.id] = nil
                 cancelled = true
@@ -310,10 +371,19 @@ final class CameraViewModel: ObservableObject {
         importTask = nil
         phase = .ready
 
-        var summary = "\(saved) \(saved == 1 ? "ficheiro guardado" : "ficheiros guardados") na Galeria"
+        var summary = "\(saved) \(saved == 1 ? "ficheiro guardado" : "ficheiros guardados") "
+            + (outsideAlbum == 0 ? "no álbum \(PhotoLibrarySaver.albumName)" : "na Galeria")
+        if outsideAlbum > 0 { summary += ". Para usar o álbum, dá acesso total às Fotografias nas Definições do iOS" }
+        if duplicates > 0 { summary += " · \(duplicates) já \(duplicates == 1 ? "guardada" : "guardadas") pelo disparador" }
         if failed > 0 { summary += " · \(failed) com erro" }
         if cancelled { summary += " · cancelado" }
         lastSummary = summary
+    }
+
+    /// A foto já foi guardada quando foi tirada pelo disparador (conteúdo igual, byte a byte)?
+    private func alreadySavedByRemote(_ file: URL) async -> Bool {
+        let digest = await Task.detached { (try? Data(contentsOf: file, options: .mappedIfSafe))?.sha256Hex }.value
+        return digest.map { history.contains(digest: $0) } ?? false
     }
 
     // MARK: - Modo demonstração
@@ -321,6 +391,7 @@ final class CameraViewModel: ObservableObject {
     /// Mostra fotos de exemplo, para experimentar os designs sem a câmara.
     func startDemo() {
         guard phase != .importing else { return }
+        closeRemote()
         media = DemoData.makeMedia()
         cameraName = "ILCE-6000 · demonstração"
         selection = []
