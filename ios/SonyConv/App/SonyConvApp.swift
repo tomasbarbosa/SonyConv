@@ -15,14 +15,23 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            if !(model.tab == .camera && model.media.isEmpty) {
-                CoverBackdrop()
-            }
+            background
             page
+                .opacity(previewing ? 0 : 1)
+                .accessibilityHidden(previewing)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             GlassTabBar(model: model)
+                .opacity(previewing ? 0 : 1)
+                .accessibilityHidden(previewing)
         }
+        .overlay {
+            // por cima da página (e não noutro ecrã) para o fundo continuar a correr
+            if previewing {
+                PhotoPreview(model: model).transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: previewing)
         .environment(\.cover, model.cover)
         .preferredColorScheme(.dark)
         .tint(model.cover.accent)
@@ -39,6 +48,34 @@ struct RootView: View {
             Text(model.errorMessage ?? "")
         }
         .onAppear { applyLaunchArguments() }
+    }
+
+    private var previewing: Bool { model.previewID != nil }
+
+    /// Só a página de ligação mostra a capa nítida.
+    private var showsCover: Bool {
+        model.tab == .camera && model.media.isEmpty && model.remote == nil && !previewing
+    }
+
+    /// Um único fundo para a app toda: as capas a correr, nítidas ou desfocadas e escurecidas.
+    private var background: some View {
+        GeometryReader { geo in
+            ZStack {
+                CoverBackdrop() // enquanto o desenho das capas arranca
+                CoverBackground(textBottom: geo.safeAreaInsets.bottom + ConnectScreen.reservedHeight,
+                                blurred: !showsCover, initialCover: model.cover) { cover in
+                    if model.cover != cover { model.cover = cover }
+                }
+                .ignoresSafeArea()
+                LinearGradient(colors: [Color.black.opacity(0.3), Color.black.opacity(0.6)],
+                               startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+                    .opacity(showsCover ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.6), value: showsCover)
+            }
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder

@@ -6,8 +6,14 @@
 <title>capas</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; -webkit-user-select: none; user-select: none; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .9s ease; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; opacity: 0;
+           transition: opacity .9s ease, filter .7s ease, transform .7s ease; }
   body[data-ready] canvas { opacity: 1; }
+  /* Resto da app: a mesma capa a correr, desfocada e sem as letras grandes.
+     A escala esconde a margem transparente que o desfoque deixa nos cantos. */
+  body.soft canvas { filter: blur(16px) saturate(1.7) brightness(1.3); transform: scale(1.2); }
+  #type, #sub { transition: opacity .45s ease; }
+  body.soft #type, body.soft #sub { opacity: 0; }
   /* Letras grandes (proposta C): invertem as cores da capa por baixo. */
   #type { position: fixed; left: 18px; right: 10px; bottom: calc(var(--bottom, 170px)); color: #fff;
           mix-blend-mode: difference; pointer-events: none;
@@ -24,9 +30,9 @@
 <div id="sub" aria-hidden="true">Sony — ILCE-6000</div>
 <script>
 'use strict';
-// Fundo da página Câmara: as capas do AlbumBG desenhadas com caracteres, sempre a fluir.
+// Fundo da app: nítido na página Câmara, desfocado nas outras (window.setSoft). As capas são desenhadas com caracteres, sempre a fluir.
 // De 5 em 5 segundos os caracteres baralham-se e formam a outra capa.
-// A app (Swift) pode definir window.SC = { bottom: <px> } antes de a página carregar.
+// A app (Swift) pode definir window.SC = { bottom: <px>, soft: <bool>, start: <capa inicial> } antes de a página carregar.
 // A ordem tem de ser a mesma do enum Cover (Style.swift).
 // focus = ponto da capa no centro do ecrã; fit = 1: a capa enche o ecrã todo, de cima a baixo
 // (fit < 1 afastaria a câmara; o que ficasse fora seria a própria capa muito desfocada);
@@ -78,7 +84,7 @@ uniform vec2 grid, imgA, imgB, focusA, focusB;
 uniform float fitA, fitB, phA, phB;   // phX = fase do movimento de cada capa
 uniform vec3 lvA, lvB;
 uniform float shA, shB;   // brilho dos claros (alto nas capas escuras, baixo nas claras)   // níveis: preto, branco, gama (dá contraste a capas escuras)
-uniform float nG, t, aspect, morph;
+uniform float nG, t, aspect, morph, flow;   // flow: 0 = nítido, 1 = desfocado (movimento mais largo)
 uniform vec3 liftA, tintA, hiA, liftB, tintB, hiB;
 uniform vec2 toneA, toneB;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -87,12 +93,12 @@ float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 vec2 view(vec2 s, vec2 img, vec2 focus, float ph, float fit){
   float sa = aspect, ia = img.x / img.y;
   vec2 scale = sa > ia ? vec2(1., ia / sa) : vec2(sa / ia, 1.);
-  float z = (1.12 + .05 * sin(t * .21 + ph)) * fit;                 // zoom a respirar
-  vec2 drift = vec2(sin(t * .13 + ph), cos(t * .17 + ph * 1.3)) * .022;
+  float z = (1.12 + .05 * sin(t * .21 + ph) + .22 * flow) * fit;                 // zoom a respirar
+  vec2 drift = vec2(sin(t * .13 + ph), cos(t * .17 + ph * 1.3)) * (.022 + .05 * flow);
   vec2 q = (s - .5) * scale / z;
   // fluxo: ondas lentas que deslocam a imagem como água
   vec2 w = vec2(sin(q.y * 7. + t * .9 + ph) + sin(q.y * 13. - t * .6),
-                cos(q.x * 6. - t * .8 + ph) + cos(q.x * 11. + t * .5)) * .0055;
+                cos(q.x * 6. - t * .8 + ph) + cos(q.x * 11. + t * .5)) * (.0055 + .012 * flow);
   return focus + q + drift + w;
 }
 vec4 shade(sampler2D s, vec2 img, vec2 focus, float ph, float fit, vec3 lv, float shine, vec3 lift, vec3 tint, vec3 hi, vec2 tone, vec2 cell, out vec3 base, out vec3 raw){
@@ -153,7 +159,7 @@ void main(){
   const aLoc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(aLoc);
   gl.vertexAttribPointer(aLoc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  for (const n of ['texA','texB','atlas','grid','imgA','imgB','focusA','focusB','fitA','fitB','phA','phB','lvA','lvB','shA','shB','nG','t','aspect','morph',
+  for (const n of ['texA','texB','atlas','grid','imgA','imgB','focusA','focusB','fitA','fitB','phA','phB','lvA','lvB','shA','shB','nG','t','aspect','morph','flow',
                    'liftA','tintA','hiA','liftB','tintB','hiB','toneA','toneB']) U[n] = gl.getUniformLocation(prog, n);
 
   function texture(unit, source, mip) {
@@ -188,8 +194,11 @@ void main(){
   }
 
   let W = 0, H = 0;
+  // desfocado não se veem os caracteres: chega metade da resolução e das imagens por segundo
+  let soft = !!(window.SC && window.SC.soft), light = soft, flow = soft ? 1 : 0, timer = 0;
+  document.body.classList.toggle('soft', soft);
   function resize() {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const dpr = light ? .5 : Math.min(devicePixelRatio || 1, 2);
     const w = innerWidth, h = innerHeight;
     W = Math.round(w * dpr); H = Math.round(h * dpr);
     canvas.width = W; canvas.height = H;
@@ -197,17 +206,38 @@ void main(){
     gl.uniform2f(U.grid, Math.max(20, Math.round(w / CELL)), Math.max(20, Math.round(h / CELL)));
     gl.uniform1f(U.aspect, w / h);
   }
-  addEventListener('resize', resize);
+  const redraw = () => { if (textures.length) { resize(); render(lastT); } };
+  addEventListener('resize', redraw);
+  window.setSoft = on => {
+    if (on === soft) return;
+    soft = on;
+    document.body.classList.toggle('soft', on);
+    clearTimeout(timer);
+    if (reduce) flow = on ? 1 : 0;
+    if (on) timer = setTimeout(() => { light = true; redraw(); }, 750);   // só depois de estar desfocado
+    else { light = false; redraw(); }
+  };
 
   // relógio próprio (pode ser fixado para capturas: ?t=6.5)
   const fixed = new URLSearchParams(location.search).get('t');
+  let lastT = 0, lastFrame = 0;
+  const first = ((window.SC && window.SC.start) || 0) * HOLD;
   let start = performance.now(), paused = false, pausedAt = 0, lastCover = -1;
   window.pauseCapas = () => { if (!paused) { paused = true; pausedAt = performance.now(); } };
   window.resumeCapas = () => { if (paused) { paused = false; start += performance.now() - pausedAt; requestAnimationFrame(frame); } };
 
   function frame(now) {
     if (paused) return;
-    const t = fixed !== null ? Number(fixed) : (reduce ? 0 : (now - start) / 1000);
+    if (fixed === null && !reduce) requestAnimationFrame(frame);
+    if (light && now - lastFrame < 30) return;
+    const dt = Math.min(.1, (now - lastFrame) / 1000); lastFrame = now;
+    const target = soft ? 1 : 0;
+    flow += (target - flow) * Math.min(1, dt * 3);
+    render(fixed !== null ? Number(fixed) : first + (reduce ? 0 : (now - start) / 1000));
+  }
+
+  function render(t) {
+    lastT = t;
     const n = COVERS.length;
     const seg = Math.floor(t / HOLD), local = t - seg * HOLD;
     const a = seg % n, b = (seg + 1) % n;
@@ -217,10 +247,10 @@ void main(){
     if (morph > 0) bindCover(1, b);
     gl.uniform1f(U.morph, morph);
     gl.uniform1f(U.t, t);
+    gl.uniform1f(U.flow, flow * flow * (3 - 2 * flow));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     const shown = morph > .6 ? b : a;
     if (shown !== lastCover) { lastCover = shown; notify(shown); }
-    if (fixed === null && !reduce) requestAnimationFrame(frame);
   }
 
   Promise.all(images.map(im => im.decode ? im.decode() : new Promise(r => { im.onload = r; }))).then(() => {

@@ -6,7 +6,6 @@ import UIKit
 struct PhotoPreview: View {
     @ObservedObject var model: CameraViewModel
     @Environment(\.cover) private var cover
-    @Environment(\.dismiss) private var dismiss
     @StateObject private var infoLoader = PhotoInfoLoader()
 
     private var currentID: Binding<String> {
@@ -24,8 +23,6 @@ struct PhotoPreview: View {
 
     var body: some View {
         ZStack {
-            CoverBackdrop()
-
             TabView(selection: currentID) {
                 ForEach(model.media) { item in
                     PreviewPage(item: item)
@@ -46,7 +43,7 @@ struct PhotoPreview: View {
 
     private var topBar: some View {
         HStack {
-            Button { dismiss() } label: { GlassIcon(systemName: "xmark") }
+            Button { model.previewID = nil } label: { GlassIcon(systemName: "xmark") }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Fechar")
             Spacer()

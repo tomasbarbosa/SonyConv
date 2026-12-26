@@ -46,7 +46,8 @@ O SonyConv:
 - **Definições:** como ligar, o endereço da câmara, o histórico e uma **demonstração** com fotos de exemplo (não grava nada na Galeria).
 
 O design é um só: vidro fosco por cima das capas, e a cor de destaque acompanha a capa (vermelho na sala, azul no rosto).
-O fundo da página Câmara é gerado a partir de `tools/capas_src.html` com `python3 tools/build_capas.py`.
+As capas correm por trás da app inteira: nítidas na página Câmara e desfocadas nas outras.
+O fundo é gerado a partir de `tools/capas_src.html` com `python3 tools/build_capas.py`.
 
 ### Usar
 1. Na câmara: **MENU → Sem fios → Enviar p/ Smartphone → Selec. no Smartphone**.

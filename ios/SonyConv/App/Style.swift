@@ -52,7 +52,7 @@ enum Cover: Int, CaseIterable {
         }
     }
 
-    /// A imagem da capa (fica em memória: são só duas).
+    /// A imagem da capa (fica em memória).
     @MainActor var image: UIImage? {
         if let cached = CoverImages.cache[rawValue] { return cached }
         guard let url = Bundle.main.url(forResource: imageName, withExtension: "jpg"),
@@ -102,7 +102,7 @@ extension Color {
 
 // MARK: - Fundo
 
-/// Fundo das páginas: a capa atual muito desfocada e escurecida.
+/// A capa atual parada, desfocada e escurecida: só se vê enquanto o fundo animado arranca.
 struct CoverBackdrop: View {
     @Environment(\.cover) private var cover
 

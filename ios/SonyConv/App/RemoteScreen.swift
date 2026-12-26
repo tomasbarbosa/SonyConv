@@ -7,20 +7,17 @@ struct RemoteScreen: View {
     @Environment(\.cover) private var cover
 
     var body: some View {
-        ZStack {
-            CoverBackdrop()
-            VStack(spacing: 16) {
-                topBar
-                Spacer(minLength: 0)
-                viewfinder
-                statusLine
-                Spacer(minLength: 0)
-                controls
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 4)
-            .padding(.bottom, 14)
+        VStack(spacing: 16) {
+            topBar
+            Spacer(minLength: 0)
+            viewfinder
+            statusLine
+            Spacer(minLength: 0)
+            controls
         }
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+        .padding(.bottom, 14)
     }
 
     private var topBar: some View {

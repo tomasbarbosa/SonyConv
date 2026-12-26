@@ -14,64 +14,51 @@ struct CameraTab: View {
                 PhotosScreen(model: model)
             }
         }
-        .fullScreenCover(isPresented: Binding(
-            get: { model.previewID != nil },
-            set: { if !$0 { model.previewID = nil } }
-        )) {
-            PhotoPreview(model: model)
-                .environment(\.cover, model.cover)
-                .preferredColorScheme(.dark)
-        }
     }
 }
 
 // MARK: - Ligação
 
-/// Só a capa a fluir, o nome da câmara e o botão Ligar.
+/// Só o botão Ligar: a capa a fluir e o nome da câmara vêm do fundo (RootView).
 struct ConnectScreen: View {
     @ObservedObject var model: CameraViewModel
 
     private var connecting: Bool { model.phase == .connecting }
-    private let buttonHeight: CGFloat = 56
+    private static let buttonHeight: CGFloat = 56
+    private static let bottomPadding: CGFloat = 16
+    /// Espaço (acima da barra de separadores) que as letras grandes do fundo têm de deixar livre.
+    static let reservedHeight: CGFloat = bottomPadding + buttonHeight + 74
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                // enquanto o desenho das capas arranca, aparece a capa desfocada
-                CoverBackdrop()
-                CoverBackground(textBottom: geo.safeAreaInsets.bottom + 16 + buttonHeight + 74) { cover in
-                    if model.cover != cover { model.cover = cover }
-                }
-                .ignoresSafeArea()
-
-                VStack(spacing: 12) {
-                    statusLine
-                    Button {
-                        if connecting { model.cancelConnect() } else { model.startConnect() }
-                    } label: {
-                        HStack(spacing: 10) {
-                            if connecting {
-                                ProgressView().tint(Palette.text)
-                            } else {
-                                Image(systemName: "wifi")
-                            }
-                            Text(connecting ? "Cancelar" : "Ligar à câmara")
+        ZStack(alignment: .bottom) {
+            Color.clear
+            VStack(spacing: 12) {
+                statusLine
+                Button {
+                    if connecting { model.cancelConnect() } else { model.startConnect() }
+                } label: {
+                    HStack(spacing: 10) {
+                        if connecting {
+                            ProgressView().tint(Palette.text)
+                        } else {
+                            Image(systemName: "wifi")
                         }
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Palette.text)
-                        .frame(maxWidth: .infinity, minHeight: buttonHeight)
-                        .background(Capsule().fill(.ultraThinMaterial))
-                        .background(Capsule().fill(model.cover.accent.opacity(0.35)))
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-                        .shadow(color: model.cover.glow.opacity(0.35), radius: 24, y: 10)
-                        .contentShape(Capsule())
+                        Text(connecting ? "Cancelar" : "Ligar à câmara")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(connecting ? "Parar a ligação" : "Procura a Sony A6000 na rede Wi-Fi a que o iPhone está ligado")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Palette.text)
+                    .frame(maxWidth: .infinity, minHeight: Self.buttonHeight)
+                    .background(Capsule().fill(.ultraThinMaterial))
+                    .background(Capsule().fill(model.cover.accent.opacity(0.35)))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                    .shadow(color: model.cover.glow.opacity(0.35), radius: 24, y: 10)
+                    .contentShape(Capsule())
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 16)
+                .buttonStyle(.plain)
+                .accessibilityHint(connecting ? "Parar a ligação" : "Procura a Sony A6000 na rede Wi-Fi a que o iPhone está ligado")
             }
+            .padding(.horizontal, 20)
+            .padding(.bottom, Self.bottomPadding)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sony A6000")
