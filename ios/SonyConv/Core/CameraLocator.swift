@@ -253,7 +253,7 @@ public struct CameraLocator: Sendable {
         for h in hosts {
             for port in [61000, 64321] {
                 guard let url = URL(string: "http://\(h):\(port)/scalarwebapi_dd.xml") else { continue }
-                if case .remote = await CameraLocator.probe(url, timeout: 2, session: session) { return .remoteControl(url) }
+                if case .remote = await CameraLocator.probe(url, timeout: timeout, session: session) { return .remoteControl(url) }
             }
         }
 

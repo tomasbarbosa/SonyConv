@@ -167,6 +167,31 @@ jobs:
           }
           ready() { for i in $(seq 1 60); do grep -q "Simulador pronto" "$1" && return; sleep 1; done; cat "$1"; exit 1; }
 
+          MEDIA="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Media"
+          DB="$MEDIA/PhotoData/Photos.sqlite"
+          # Conta as fotos que estão mesmo no álbum (ZCACHEDCOUNT é só um contador que o iOS atualiza mais tarde).
+          album() {
+            local want=$1 n=0 table col pk
+            for i in $(seq 1 15); do
+              pk=$(sqlite3 "$DB" "select Z_PK from ZGENERICALBUM where ZTITLE='A6000'" || true)
+              table=$(sqlite3 "$DB" "select m.name from sqlite_master m where m.type='table' and m.name glob 'Z_[0-9]*ASSETS' and exists (select 1 from pragma_table_info(m.name) where name glob 'Z_*ALBUMS') limit 1" || true)
+              col=$(sqlite3 "$DB" "select name from pragma_table_info('$table') where name glob 'Z_*ALBUMS' limit 1" || true)
+              n=$(sqlite3 "$DB" "select count(*) from $table where $col=${pk:-0}" || true)
+              [ "$n" = "$want" ] && break
+              sleep 2
+            done
+            echo "ALBUM tabela=$table coluna=$col id=$pk ficheiros=$n esperados=$want contador=$(sqlite3 "$DB" "select ZCACHEDCOUNT from ZGENERICALBUM where ZTITLE='A6000'")"
+            [ "$n" = "$want" ] || { echo "::error::álbum com $n ficheiros em vez de $want"; FAILED=1; }
+          }
+          FAILED=0
+
+          # 1.ª utilização: o álbum é criado durante a importação
+          /tmp/venv/bin/python tools/mock_camera.py --port 64321 --photos 1 --dir /tmp/originals > mock1.log 2>&1 & PHOTOS=$!
+          ready mock1.log
+          shot "5b-primeira-importacao" 25 -autoImport YES
+          kill $PHOTOS; wait $PHOTOS 2>/dev/null || true
+          album 2
+
           /tmp/venv/bin/python tools/mock_camera.py --remote-only --remote-port 61000 > remoto.log 2>&1 & REMOTE=$!
           ready remoto.log
           shot "6-disparador" 25 -autoShoot YES
@@ -183,16 +208,14 @@ jobs:
           shot "9-importar-novas" 30 -autoImport YES
           shot "10-tudo-importado" 12
           kill $PHOTOS
-          MEDIA="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Media"
-          sqlite3 "$MEDIA/PhotoData/Photos.sqlite" "select ZTITLE, ZCACHEDCOUNT from ZGENERICALBUM where ZTITLE='A6000'" | tee album.txt
-          # 3 fotos + 1 vídeo: a foto do disparador é igual à DSC00001 e não pode ficar duplicada,
-          # e a versão de 2 MP não pode ter sido guardada
-          test "$(cat album.txt)" = "A6000|4" || echo "::error::álbum inesperado: $(cat album.txt)"
+          # DSC00001 + vídeo (1.ª importação), DSC00002 (já tirada pelo disparador, sem duplicar) e DSC00003;
+          # a versão de 2 MP não pode ter sido guardada
+          album 4
           for f in /tmp/originals/*; do
             sum=$(shasum -a 256 "$f" | cut -d' ' -f1)
             find "$MEDIA/DCIM" -type f -exec shasum -a 256 {} + | grep -q "$sum" && echo "idêntica: $(basename "$f")" || { echo "::error::$(basename "$f") não está igual na Galeria"; exit 1; }
           done
-          test "$(cat album.txt)" = "A6000|4"
+          test "$FAILED" = 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -325,7 +325,7 @@ def make_remote_handler(supports_original):
                 state["shots"] += 1
                 w, h = (6000, 4000) if state["size"] == "Original" else (1616, 1080)
                 path = f"/postview/pict{state['shots']}.JPG"
-                photos[path] = make_jpeg(w, h, state["shots"], exif=True)
+                photos[path] = make_jpeg(w, h, state["shots"] + 1, exif=True)  # a 1.ª é igual à DSC00002
                 return reply(result=[[self.base() + path]])
             reply(result=[0])
 
